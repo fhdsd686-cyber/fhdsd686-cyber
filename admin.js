@@ -64,7 +64,16 @@ function switchAdminSection(secName) {
   if (secName === "users") renderAdminUsers();
   if (secName === "products") renderAdminProducts();
   if (secName === "add-product") populateAdminProductCategories();
-  if (secName === "import-supplier") populateSupplierCategoriesDropdown();
+  if (secName === "import-supplier") {
+    populateSupplierCategoriesDropdown();
+    // استرجاع وحفظ بيانات المورد تلقائياً في الخانات
+    const savedUrl = getDB("supplier_api_url", "");
+    const savedKey = getDB("supplier_api_key", "");
+    const urlInput = document.getElementById("supplier-api-url");
+    const keyInput = document.getElementById("supplier-api-key");
+    if (urlInput && savedUrl) urlInput.value = savedUrl;
+    if (keyInput && savedKey) keyInput.value = savedKey;
+  }
   if (secName === "categories") renderAdminCategories();
   if (secName === "add-category") populateAdminParentCategories();
   if (secName === "deposit-requests") renderAdminDepositRequests();
@@ -186,7 +195,7 @@ function loadSiteSettingsIntoForm() {
 
   const nameEl = document.getElementById("setting-site-name");
   const waEl = document.getElementById("setting-whatsapp-number");
-  const channelEl = document.getElementById("setting-whatsapp-channel"); // خانة قناة الواتساب الجديدة
+  const channelEl = document.getElementById("setting-whatsapp-channel");
   const logoEl = document.getElementById("setting-site-logo");
   const bannerEl = document.getElementById("setting-site-banner");
 
@@ -452,6 +461,47 @@ function renderAdminCategories() {
   tbody.innerHTML = categories.map(c => `<tr><td>${c.name}</td><td>رئيسي</td><td>-</td></tr>`).join("");
 }
 
+// 🌟 دالة إضافة القسم الجديد وحفظه وعرضه فوراً
+window.handleAddCategory = function(e) {
+  e.preventDefault();
+  
+  const nameInput = document.getElementById("cat-name");
+  const parentSelect = document.getElementById("cat-parent-select");
+  const imageInput = document.getElementById("cat-image");
+
+  const name = nameInput ? nameInput.value.trim() : "";
+  const parentId = parentSelect ? parentSelect.value : "";
+  const image = imageInput ? imageInput.value.trim() : "";
+
+  if (!name) {
+    alert("⚠️ يرجى إدخال اسم القسم!");
+    return;
+  }
+
+  const categories = getDB("categories", typeof initialCategories !== "undefined" ? initialCategories : []);
+  const newCatId = "cat_" + Date.now();
+  
+  const newCategory = {
+    id: newCatId,
+    name: name,
+    parentId: parentId || null,
+    image: image || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80"
+  };
+
+  categories.push(newCategory);
+  setDB("categories", categories);
+
+  if (nameInput) nameInput.value = "";
+  if (imageInput) imageInput.value = "";
+
+  alert("✅ تم إضافة القسم بنجاح وأصبح ظاهراً في المتجر!");
+
+  if (typeof renderAdminCategories === "function") renderAdminCategories();
+  if (typeof populateAdminParentCategories === "function") populateAdminParentCategories();
+  if (typeof renderCategories === "function") renderCategories();
+  if (typeof switchAdminSection === "function") switchAdminSection("categories");
+};
+
 // طلبات الإيداع مع الحذف التلقائي بعد 48 ساعة
 function renderAdminDepositRequests() {
   const container = document.getElementById("deposit-requests-container");
@@ -570,51 +620,13 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
-// 🌟 دالة إضافة القسم الجديد وحفظه وعرضه فوراً
-window.handleAddCategory = function(e) {
-  e.preventDefault();
-  
-  const nameInput = document.getElementById("cat-name");
-  const parentSelect = document.getElementById("cat-parent-select");
-  const imageInput = document.getElementById("cat-image");
 
-  const name = nameInput ? nameInput.value.trim() : "";
-  const parentId = parentSelect ? parentSelect.value : "";
-  const image = imageInput ? imageInput.value.trim() : "";
-
-  if (!name) {
-    alert("⚠️ يرجى إدخال اسم القسم!");
-    return;
+// حفظ رابط ومفتاح المورد عند التغيير لكي لا يختفيا أبداً
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.id === "supplier-api-url") {
+    setDB("supplier_api_url", e.target.value.trim());
   }
-
-  // جلب الأقسام الحالية أو البدء بمصفوفة فارغة
-  const categories = getDB("categories", typeof initialCategories !== "undefined" ? initialCategories : []);
-  
-  // إنشاء معرف فريد للقسم الجديد
-  const newCatId = "cat_" + Date.now();
-  
-  const newCategory = {
-    id: newCatId,
-    name: name,
-    parentId: parentId || null,
-    image: image || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80"
-  };
-
-  // إضافته للقائمة وحفظه في القاعدة
-  categories.push(newCategory);
-  setDB("categories", categories);
-
-  // تفريغ الحقول بعد الإنجاز
-  if (nameInput) nameInput.value = "";
-  if (imageInput) imageInput.value = "";
-
-  alert("✅ تم إضافة القسم بنجاح وأصبح ظاهراً في المتجر!");
-
-  // إعادة تحديث الجداول والواجهة فوراً
-  if (typeof renderAdminCategories === "function") renderAdminCategories();
-  if (typeof populateAdminParentCategories === "function") populateAdminParentCategories();
-  if (typeof renderCategories === "function") renderCategories();
-  
-  // الانتقال تلقائياً لقائمة الأقسام الحالية لرؤيته
-  if (typeof switchAdminSection === "function") switchAdminSection("categories");
-}
+  if (e.target && e.target.id === "supplier-api-key") {
+    setDB("supplier_api_key", e.target.value.trim());
+  }
+});
