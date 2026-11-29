@@ -630,3 +630,30 @@ document.addEventListener("input", (e) => {
     setDB("supplier_api_key", e.target.value.trim());
   }
 });
+// 🌟 نظام حفظ فوري دائم لبيانات المورد (لا يتم الحذف أبداً)
+setInterval(() => {
+  const urlInput = document.getElementById("supplier-api-url");
+  const keyInput = document.getElementById("supplier-api-key");
+  
+  if (urlInput && urlInput.value.trim() !== "") {
+    localStorage.setItem("supplier_api_url", urlInput.value.trim());
+  }
+  if (keyInput && keyInput.value.trim() !== "") {
+    localStorage.setItem("supplier_api_key", keyInput.value.trim());
+  }
+}, 500);
+
+// استرجاع البيانات تلقائياً بمجرد ظهور الحقول
+window.addEventListener("focus", restoreSupplierInputs);
+document.addEventListener("click", restoreSupplierInputs);
+
+function restoreSupplierInputs() {
+  const urlInput = document.getElementById("supplier-api-url");
+  const keyInput = document.getElementById("supplier-api-key");
+  
+  const savedUrl = localStorage.getItem("supplier_api_url");
+  const savedKey = localStorage.getItem("supplier_api_key");
+  
+  if (urlInput && savedUrl && !urlInput.value) urlInput.value = savedUrl;
+  if (keyInput && savedKey && !keyInput.value) keyInput.value = savedKey;
+}
