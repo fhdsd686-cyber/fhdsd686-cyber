@@ -657,3 +657,92 @@ function restoreSupplierInputs() {
   if (urlInput && savedUrl && !urlInput.value) urlInput.value = savedUrl;
   if (keyInput && savedKey && !keyInput.value) keyInput.value = savedKey;
 }
+// 🌟 دالة جلب وعرض منتجات المورد الأوتوماتيكية الكاملة
+window.searchSupplierCatalog = async function() {
+  const container = document.getElementById("supplier-results-container");
+  const infoEl = document.getElementById("supplier-results-info");
+  
+  const urlInput = document.getElementById("supplier-api-url");
+  const keyInput = document.getElementById("supplier-api-key");
+  
+  const url = urlInput ? urlInput.value.trim() : "https://api.shams4store.com/client/api/products";
+  const key = keyInput ? keyInput.value.trim() : "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
+
+  if (!url || !key) {
+    if (infoEl) infoEl.innerHTML = `<span style="color:#ef4444;">⚠️ يرجى التأكد من إدخال الرابط ومفتاح الـ Token كاملاً!</span>`;
+    return;
+  }
+
+  // حفظ القيم بالذاكرة دائمًا
+  localStorage.setItem("supplier_api_url", url);
+  localStorage.setItem("supplier_api_key", key);
+
+  if (container) container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري الاتصال بالمورد وسحب المنتجات...</div>`;
+
+  try {
+    const workerUrl = `https://rapid-dew-4b71.fhdsd686.workers.dev/?url=${encodeURIComponent(url)}&token=${encodeURIComponent(key)}`;
+    const res = await fetch(workerUrl, {
+      method: "GET",
+      headers: {
+        "Accept": "application/json",
+        "api-token": key,
+        "Authorization": `Bearer ${key}`
+      }
+    });
+
+    const data = await res.json();
+    const rawList = Array.isArray(data) 
+      ? data 
+      : (data.products || data.services || (data.data && Array.isArray(data.data) ? data.data : (data.data?.products || data.data?.data || [])));
+
+    if (!Array.isArray(rawList) || rawList.length === 0) {
+      if (container) container.innerHTML = `<div style="color:#f59e0b; text-align:center; padding:15px;">⚠️ تم الاتصال، ولكن لم يتم العثور على منتجات. تأكد من صحة المفتاح.</div>`;
+      return;
+    }
+
+    if (infoEl) infoEl.innerHTML = `<span style="color:#10b981; font-weight:bold;">✅ تم سحب (${rawList.length}) منتج بنجاح!</span>`;
+
+    container.innerHTML = rawList.map((prod, idx) => `
+      <div style="background:#050b18; border:1px solid rgba(56,189,248,0.2); padding:12px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <strong style="color:#fff; font-size:0.9rem;">${prod.name || prod.title || "منتج #" + idx}</strong>
+          <div style="color:#38bdf8; font-size:0.8rem; margin-top:4px;">السعر: $${parseFloat(prod.price || prod.rate || 0).toFixed(2)}</div>
+        </div>
+        <button type="button" onclick='importSingleProduct(${JSON.stringify(prod)})' style="background:#10b981; color:#fff; border:none; padding:8px 14px; border-radius:8px; font-weight:bold; cursor:pointer; font-size:0.8rem;">
+          إضافة للمتجر
+        </button>
+      </div>
+    `).join("");
+
+  } catch (err) {
+    if (container) container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">❌ خطأ في الاتصال بالسيرفر: ${err.message}</div>`;
+  }
+};
+
+// دالة استيراد المنتج للقسم المختار
+window.importSingleProduct = function(prodData) {
+  const targetCatSelect = document.getElementById("supplier-target-category");
+  const categoryId = targetCatSelect ? targetCatSelect.value : "";
+  
+  if (!categoryId) {
+    alert("⚠️ يرجى اختيار القسم في موقعك أولاً (الخطوة 1)!");
+    return;
+  }
+
+  const products = getDB("products", []);
+  const newProd = {
+    id: "prod_" + Date.now() + "_" + Math.floor(Math.random()*1000),
+    categoryId: categoryId,
+    name: prodData.name || prodData.title || "منتج مستورد",
+    priceUSD: parseFloat(prodData.price || prodData.rate || 1),
+    supplierPriceUSD: parseFloat(prodData.price || prodData.rate || 1),
+    desc: prodData.description || "",
+    image: prodData.image || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=300&q=80"
+  };
+
+  products.push(newProd);
+  setDB("products", products);
+
+  alert(`✅ تم استيراد المنتج "${newProd.name}" وإضافته بنجاح إلى قسمك!`);
+  if (typeof renderAdminProducts === "function") renderAdminProducts();
+};
