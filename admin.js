@@ -570,3 +570,51 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
+// 🌟 دالة إضافة القسم الجديد وحفظه وعرضه فوراً
+window.handleAddCategory = function(e) {
+  e.preventDefault();
+  
+  const nameInput = document.getElementById("cat-name");
+  const parentSelect = document.getElementById("cat-parent-select");
+  const imageInput = document.getElementById("cat-image");
+
+  const name = nameInput ? nameInput.value.trim() : "";
+  const parentId = parentSelect ? parentSelect.value : "";
+  const image = imageInput ? imageInput.value.trim() : "";
+
+  if (!name) {
+    alert("⚠️ يرجى إدخال اسم القسم!");
+    return;
+  }
+
+  // جلب الأقسام الحالية أو البدء بمصفوفة فارغة
+  const categories = getDB("categories", typeof initialCategories !== "undefined" ? initialCategories : []);
+  
+  // إنشاء معرف فريد للقسم الجديد
+  const newCatId = "cat_" + Date.now();
+  
+  const newCategory = {
+    id: newCatId,
+    name: name,
+    parentId: parentId || null,
+    image: image || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80"
+  };
+
+  // إضافته للقائمة وحفظه في القاعدة
+  categories.push(newCategory);
+  setDB("categories", categories);
+
+  // تفريغ الحقول بعد الإنجاز
+  if (nameInput) nameInput.value = "";
+  if (imageInput) imageInput.value = "";
+
+  alert("✅ تم إضافة القسم بنجاح وأصبح ظاهراً في المتجر!");
+
+  // إعادة تحديث الجداول والواجهة فوراً
+  if (typeof renderAdminCategories === "function") renderAdminCategories();
+  if (typeof populateAdminParentCategories === "function") populateAdminParentCategories();
+  if (typeof renderCategories === "function") renderCategories();
+  
+  // الانتقال تلقائياً لقائمة الأقسام الحالية لرؤيته
+  if (typeof switchAdminSection === "function") switchAdminSection("categories");
+}
