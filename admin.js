@@ -1,5 +1,5 @@
 // ============================================================================
-// لوحة تحكم الإدارة الكاملة + رابط قناة الواتساب + إدارة المستخدمين (admin.js)
+// لوحة تحكم الإدارة الكاملة + نظام المورد والبحث والتصفية (admin.js)
 // ============================================================================
 
 const ADMIN_SECTIONS = [
@@ -67,12 +67,12 @@ function switchAdminSection(secName) {
   if (secName === "import-supplier") {
     populateSupplierCategoriesDropdown();
     // استرجاع وحفظ بيانات المورد تلقائياً في الخانات
-    const savedUrl = getDB("supplier_api_url", "");
-    const savedKey = getDB("supplier_api_key", "");
+    const savedUrl = localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products";
+    const savedKey = localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
     const urlInput = document.getElementById("supplier-api-url");
     const keyInput = document.getElementById("supplier-api-key");
-    if (urlInput && savedUrl) urlInput.value = savedUrl;
-    if (keyInput && savedKey) keyInput.value = savedKey;
+    if (urlInput) urlInput.value = savedUrl;
+    if (keyInput) keyInput.value = savedKey;
   }
   if (secName === "categories") renderAdminCategories();
   if (secName === "add-category") populateAdminParentCategories();
@@ -240,7 +240,7 @@ window.savePaymentGatewaySettings = function() {
   alert("🎉 تم حفظ إعدادات بوابة الدفع الأوتوماتيكية بنجاح وأصبحت جاهزة للربط!");
 };
 
-// إدارة المستخدمين والتفاصيل
+// إدارة المستخدمين
 function renderAdminUsers() {
   const container = document.getElementById("admin-users-list");
   if (!container) return;
@@ -311,26 +311,13 @@ window.adminViewUserDetails = function(userKey) {
   const name = userData.fullname || userData.name || "غير متوفر";
   const username = userData.name || "غير متوفر";
   const email = userData.email || "غير متوفر";
-  const password = userData.password || "غير مسجلة محلياً (مشفرة بـ Firebase Auth)";
+  const password = userData.password || "غير مسجلة محلياً";
   const role = userData.role || "عضو";
   const balance = parseFloat(userData.balanceUSD || 0).toFixed(3);
   const createdAt = userData.createdAt || userData.joinedAt || "غير متوفر";
   const status = userData.isBanned ? "محظور 🚫" : "نشط ومصرح له 🟢";
 
-  const detailsMessage = `
-📋 تفاصيل حساب المستخدم:
--------------------------------------
-👤 الاسم الكامل: ${name}
-🔹 اسم المستخدم: ${username}
-📧 البريد الإلكتروني: ${email}
-🔑 كلمة المرور: ${password}
-👑 المستوى / الصلاحية: ${role}
-💰 الرصيد الحالي: $${balance}
-📅 تاريخ الإنشاء: ${createdAt}
-🔒 حالة الحساب: ${status}
-  `.trim();
-
-  alert(detailsMessage);
+  alert(`📋 تفاصيل حساب المستخدم:\n-------------------------------------\n👤 الاسم الكامل: ${name}\n🔹 اسم المستخدم: ${username}\n📧 البريد الإلكتروني: ${email}\n🔑 كلمة المرور: ${password}\n👑 المستوى: ${role}\n💰 الرصيد: $${balance}\n📅 التاريخ: ${createdAt}\n🔒 الحالة: ${status}`);
 };
 
 window.adminEditUserBalance = function(userKey) {
@@ -344,9 +331,8 @@ window.adminEditUserBalance = function(userKey) {
     if (found) currentBal = parseFloat(found.balanceUSD || 0);
   }
 
-  const newAmount = prompt(`أدخل الرصيد الجديد للمستخدم (الرصيد الحالي: $${currentBal}):`, currentBal);
+  const newAmount = prompt(`أدخل الرصيد الجديد للمستخدم (الحالي: $${currentBal}):`, currentBal);
   if (newAmount === null) return;
-
   const parsed = parseFloat(newAmount);
   if (isNaN(parsed)) {
     alert("⚠️ يرجى إدخال رقم صحيح!");
@@ -364,7 +350,7 @@ window.adminEditUserBalance = function(userKey) {
     setDB("users", users);
   }
 
-  alert(`✅ تم تحديث رصيد المستخدم إلى $${parsed.toFixed(3)} بنجاح!`);
+  alert(`✅ تم تحديث الرصيد إلى $${parsed.toFixed(3)} بنجاح!`);
   renderAdminUsers();
 };
 
@@ -399,17 +385,14 @@ window.adminToggleBanUser = function(userKey) {
 
 window.adminDeleteUser = function(userKey) {
   if (!confirm("⚠️ هل أنت متأكد من رغبتك في حذف هذا الحساب نهائياً؟")) return;
-
   const registry = getDB("cloud_users_registry", {});
   if (registry[userKey]) {
     delete registry[userKey];
     setDB("cloud_users_registry", registry);
   }
-
   let users = getDB("users", []);
   users = users.filter(u => (u.email || u.name).toLowerCase().trim() !== userKey);
   setDB("users", users);
-
   alert("🗑️ تم حذف الحساب بنجاح!");
   renderAdminUsers();
 };
@@ -461,10 +444,8 @@ function renderAdminCategories() {
   tbody.innerHTML = categories.map(c => `<tr><td>${c.name}</td><td>رئيسي</td><td>-</td></tr>`).join("");
 }
 
-// 🌟 دالة إضافة القسم الجديد وحفظه وعرضه فوراً
 window.handleAddCategory = function(e) {
   e.preventDefault();
-  
   const nameInput = document.getElementById("cat-name");
   const parentSelect = document.getElementById("cat-parent-select");
   const imageInput = document.getElementById("cat-image");
@@ -481,28 +462,24 @@ window.handleAddCategory = function(e) {
   const categories = getDB("categories", typeof initialCategories !== "undefined" ? initialCategories : []);
   const newCatId = "cat_" + Date.now();
   
-  const newCategory = {
+  categories.push({
     id: newCatId,
     name: name,
     parentId: parentId || null,
     image: image || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80"
-  };
+  });
 
-  categories.push(newCategory);
   setDB("categories", categories);
-
   if (nameInput) nameInput.value = "";
   if (imageInput) imageInput.value = "";
 
   alert("✅ تم إضافة القسم بنجاح وأصبح ظاهراً في المتجر!");
-
   if (typeof renderAdminCategories === "function") renderAdminCategories();
   if (typeof populateAdminParentCategories === "function") populateAdminParentCategories();
   if (typeof renderCategories === "function") renderCategories();
   if (typeof switchAdminSection === "function") switchAdminSection("categories");
 };
 
-// طلبات الإيداع مع الحذف التلقائي بعد 48 ساعة
 function renderAdminDepositRequests() {
   const container = document.getElementById("deposit-requests-container");
   if (!container) return;
@@ -513,8 +490,7 @@ function renderAdminDepositRequests() {
 
   const filteredRequests = requests.filter(req => {
     if (!req.timestamp) return true;
-    const reqTime = new Date(req.timestamp).getTime();
-    return (now - reqTime) <= fortyEightHoursMs;
+    return (now - new Date(req.timestamp).getTime()) <= fortyEightHoursMs;
   });
 
   if (filteredRequests.length !== requests.length) {
@@ -523,7 +499,7 @@ function renderAdminDepositRequests() {
   }
 
   if (!requests.length) {
-    container.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:20px;">لا توجد طلبات إيداع حديثة (تم حذف الطلبات الأقدم من 48 ساعة تلقائياً).</p>`;
+    container.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:20px;">لا توجد طلبات إيداع حديثة (تم حذف الأقدم من 48 ساعة).</p>`;
     return;
   }
 
@@ -534,12 +510,8 @@ function renderAdminDepositRequests() {
 
     const actionsHTML = isPending
       ? `<div style="display:flex; gap:8px; margin-top:10px;">
-           <button type="button" onclick="approveDepositRequest(${originalIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">
-             <i class="fa-solid fa-check"></i> قبول وإضافة الرصيد
-           </button>
-           <button type="button" onclick="rejectDepositRequest(${originalIndex})" style="flex:1; background:#ef4444; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">
-             <i class="fa-solid fa-xmark"></i> رفض
-           </button>
+           <button type="button" onclick="approveDepositRequest(${originalIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">قبول وإضافة الرصيد</button>
+           <button type="button" onclick="rejectDepositRequest(${originalIndex})" style="flex:1; background:#ef4444; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">رفض</button>
          </div>`
       : "";
 
@@ -577,16 +549,10 @@ window.approveDepositRequest = function(index) {
     setDB("users", users);
   }
 
-  const currentUser = getDB("currentUser", null);
-  if (currentUser && (currentUser.email || currentUser.name || "").toLowerCase().trim() === userKey) {
-    currentUser.balanceUSD = (parseFloat(currentUser.balanceUSD || 0) + amt);
-    setDB("currentUser", currentUser);
-  }
-
   requests[index].status = "approved";
   setDB("deposit_requests", requests);
 
-  alert(`✅ تم قبول الطلب وإضافة $${amt.toFixed(2)} لحساب المستخدم بنجاح!`);
+  alert(`✅ تم قبول الطلب وإضافة $${amt.toFixed(2)} بنجاح!`);
   renderAdminDepositRequests();
   renderAdminStats();
 };
@@ -595,7 +561,6 @@ window.rejectDepositRequest = function(index) {
   if (!confirm("هل أنت متأكد من رفض هذا الطلب؟")) return;
   const requests = getDB("deposit_requests", []);
   if (!requests[index]) return;
-
   requests[index].status = "مرفوض";
   setDB("deposit_requests", requests);
   renderAdminDepositRequests();
@@ -615,52 +580,12 @@ function populateSupplierCategoriesDropdown() {
   selectEl.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join("");
 }
 
-function searchSupplierCatalog() {
-  const container = document.getElementById("supplier-results-container");
-  if (!container) return;
-  container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
-}
-
-// حفظ رابط ومفتاح المورد عند التغيير لكي لا يختفيا أبداً
-document.addEventListener("input", (e) => {
-  if (e.target && e.target.id === "supplier-api-url") {
-    setDB("supplier_api_url", e.target.value.trim());
-  }
-  if (e.target && e.target.id === "supplier-api-key") {
-    setDB("supplier_api_key", e.target.value.trim());
-  }
-});
-// 🌟 نظام حفظ فوري دائم لبيانات المورد (لا يتم الحذف أبداً)
-setInterval(() => {
-  const urlInput = document.getElementById("supplier-api-url");
-  const keyInput = document.getElementById("supplier-api-key");
-  
-  if (urlInput && urlInput.value.trim() !== "") {
-    localStorage.setItem("supplier_api_url", urlInput.value.trim());
-  }
-  if (keyInput && keyInput.value.trim() !== "") {
-    localStorage.setItem("supplier_api_key", keyInput.value.trim());
-  }
-}, 500);
-
-// استرجاع البيانات تلقائياً بمجرد ظهور الحقول
-window.addEventListener("focus", restoreSupplierInputs);
-document.addEventListener("click", restoreSupplierInputs);
-
-function restoreSupplierInputs() {
-  const urlInput = document.getElementById("supplier-api-url");
-  const keyInput = document.getElementById("supplier-api-key");
-  
-  const savedUrl = localStorage.getItem("supplier_api_url");
-  const savedKey = localStorage.getItem("supplier_api_key");
-  
-  if (urlInput && savedUrl && !urlInput.value) urlInput.value = savedUrl;
-  if (keyInput && savedKey && !keyInput.value) keyInput.value = savedKey;
-}
-// 🌟 دالة جلب وعرض منتجات المورد الأوتوماتيكية الكاملة
+// 🌟 دالة البحث والتصفية الذكية لمنتجات المورد
 window.searchSupplierCatalog = async function() {
   const container = document.getElementById("supplier-results-container");
   const infoEl = document.getElementById("supplier-results-info");
+  const searchInput = document.querySelector('input[placeholder*="اسم التطبيق"]');
+  const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
   
   const urlInput = document.getElementById("supplier-api-url");
   const keyInput = document.getElementById("supplier-api-key");
@@ -669,15 +594,15 @@ window.searchSupplierCatalog = async function() {
   const key = keyInput ? keyInput.value.trim() : "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
 
   if (!url || !key) {
-    if (infoEl) infoEl.innerHTML = `<span style="color:#ef4444;">⚠️ يرجى التأكد من إدخال الرابط ومفتاح الـ Token كاملاً!</span>`;
+    if (infoEl) infoEl.innerHTML = `<span style="color:#ef4444;">⚠️ يرجى إدخال الرابط ومفتاح الـ Token كاملاً!</span>`;
     return;
   }
 
-  // حفظ القيم بالذاكرة دائمًا
+  // حفظ فوري في الذاكرة
   localStorage.setItem("supplier_api_url", url);
   localStorage.setItem("supplier_api_key", key);
 
-  if (container) container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري الاتصال بالمورد وسحب المنتجات...</div>`;
+  if (container) container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري جلب المنتجات والبحث عنها...</div>`;
 
   try {
     const workerUrl = `https://rapid-dew-4b71.fhdsd686.workers.dev/?url=${encodeURIComponent(url)}&token=${encodeURIComponent(key)}`;
@@ -691,19 +616,32 @@ window.searchSupplierCatalog = async function() {
     });
 
     const data = await res.json();
-    const rawList = Array.isArray(data) 
+    let rawList = Array.isArray(data) 
       ? data 
       : (data.products || data.services || (data.data && Array.isArray(data.data) ? data.data : (data.data?.products || data.data?.data || [])));
 
     if (!Array.isArray(rawList) || rawList.length === 0) {
-      if (container) container.innerHTML = `<div style="color:#f59e0b; text-align:center; padding:15px;">⚠️ تم الاتصال، ولكن لم يتم العثور على منتجات. تأكد من صحة المفتاح.</div>`;
+      if (container) container.innerHTML = `<div style="color:#f59e0b; text-align:center; padding:15px;">⚠️ لم يتم العثور على منتجات من المورد. تأكد من صحة المفتاح أو انتظر دقيقة.</div>`;
       return;
     }
 
-    if (infoEl) infoEl.innerHTML = `<span style="color:#10b981; font-weight:bold;">✅ تم سحب (${rawList.length}) منتج بنجاح!</span>`;
+    // تصفية النتائج بناءً على ما كتبه المستخدم في خانة البحث
+    if (query) {
+      rawList = rawList.filter(prod => {
+        const name = (prod.name || prod.title || "").toLowerCase();
+        return name.includes(query);
+      });
+    }
+
+    if (infoEl) infoEl.innerHTML = `<span style="color:#10b981; font-weight:bold;">✅ تم العثور على (${rawList.length}) منتج مطابق!</span>`;
+
+    if (rawList.length === 0) {
+      if (container) container.innerHTML = `<div style="color:#f59e0b; text-align:center; padding:15px;">⚠️ لا توجد نتائج مطابقة لبحثك "${query}".</div>`;
+      return;
+    }
 
     container.innerHTML = rawList.map((prod, idx) => `
-      <div style="background:#050b18; border:1px solid rgba(56,189,248,0.2); padding:12px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <div style="background:#050b18; border:1px solid rgba(56,189,248,0.2); padding:12px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
         <div>
           <strong style="color:#fff; font-size:0.9rem;">${prod.name || prod.title || "منتج #" + idx}</strong>
           <div style="color:#38bdf8; font-size:0.8rem; margin-top:4px;">السعر: $${parseFloat(prod.price || prod.rate || 0).toFixed(2)}</div>
@@ -719,7 +657,6 @@ window.searchSupplierCatalog = async function() {
   }
 };
 
-// دالة استيراد المنتج للقسم المختار
 window.importSingleProduct = function(prodData) {
   const targetCatSelect = document.getElementById("supplier-target-category");
   const categoryId = targetCatSelect ? targetCatSelect.value : "";
@@ -746,3 +683,13 @@ window.importSingleProduct = function(prodData) {
   alert(`✅ تم استيراد المنتج "${newProd.name}" وإضافته بنجاح إلى قسمك!`);
   if (typeof renderAdminProducts === "function") renderAdminProducts();
 };
+
+// حفظ فوري دائم للحقول لعدم حذفها أبداً
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.id === "supplier-api-url") {
+    localStorage.setItem("supplier_api_url", e.target.value.trim());
+  }
+  if (e.target && e.target.id === "supplier-api-key") {
+    localStorage.setItem("supplier_api_key", e.target.value.trim());
+  }
+});
