@@ -177,18 +177,46 @@ function openCategory(catId, catName, catImage, parentInfo = null) {
     opts += `<option value="${p.id}" data-price="${unitUSD}">${p.name} (${formatStoreAmount(unitUSD)})</option>`;
   });
 
+  const needsAuth = catName.toLowerCase().includes("تيك") || catName.toLowerCase().includes("حساب") || catName.toLowerCase().includes("تسجيل");
   const cfg = getTargetFieldConfig(catName);
+
   container.className = "service-order-wrapper";
-  container.innerHTML = `<div class="service-top-card"><div class="service-logo-box"><img src="${defImg}"></div><h2 class="service-title-text">${catName}</h2></div>
-    <form class="service-order-form" onsubmit="handleServiceOrder(event,'${catId}','${catName.replace(/'/g, "\\ynd")}')">
+  container.innerHTML = `
+    <div class="service-top-card">
+      <div class="service-logo-box"><img src="${defImg}"></div>
+      <h2 class="service-title-text">${catName}</h2>
+    </div>
+    <form class="service-order-form" onsubmit="handleServiceOrder(event,'${catId}','${catName.replace(/'/g, "\\'")}')">
+      
       <div class="field-block" id="srv-target-block">
-        <label class="field-label">${cfg.label}</label>
-        <input type="text" id="srv-target-input" class="field-input" placeholder="${cfg.placeholder}" required dir="ltr">
+        <label class="field-label">${needsAuth ? "إيميل أو رقم أو يوزر الحساب:" : cfg.label}</label>
+        <input type="text" id="srv-target-input" class="field-input" placeholder="${needsAuth ? 'أدخل الإيميل أو اليوزر هنا' : cfg.placeholder}" required dir="ltr">
       </div>
-      <div class="field-block"><label class="field-label">اختر الباقة</label><div class="select-dropdown-box"><select id="srv-package-select" class="field-select" required onchange="onPackageSelectChange()">${opts}</select></div></div>
-      <div class="order-summary-bar"><span>السعر المطلوب:</span><strong id="srv-price-display" style="color:#38bdf8;font-size:1.1rem;">${formatStoreAmount(0)}</strong></div>
-      <button type="submit" id="btn-submit-service-order" class="btn-confirm-order"><i class="fa-solid fa-paper-plane"></i> تأكيد الطلب والشحن الفوري</button>
-    </form>`;
+
+      ${needsAuth ? `
+      <div class="field-block" id="srv-password-block">
+        <label class="field-label">كلمة المرور:</label>
+        <input type="password" id="srv-password-input" class="field-input" placeholder="كلمة المرور الخاصة بالحساب" required dir="ltr">
+      </div>
+      ` : ""}
+
+      <div class="field-block">
+        <label class="field-label">اختر الباقة</label>
+        <div class="select-dropdown-box">
+          <select id="srv-package-select" class="field-select" required onchange="onPackageSelectChange()">${opts}</select>
+        </div>
+      </div>
+
+      <div class="order-summary-bar">
+        <span>السعر المطلوب:</span>
+        <strong id="srv-price-display" style="color:#38bdf8;font-size:1.1rem;">${formatStoreAmount(0)}</strong>
+      </div>
+
+      <button type="submit" id="btn-submit-service-order" class="btn-confirm-order">
+        <i class="fa-solid fa-paper-plane"></i> تأكيد الطلب والشحن الفوري
+      </button>
+    </form>
+  `;
 }
 
 function onPackageSelectChange() {
@@ -210,7 +238,10 @@ async function handleServiceOrder(e, catId, catName) {
   if (!product) return;
 
   const rawTarget = (document.getElementById("srv-target-input")?.value || "").trim();
-  if (!rawTarget) { alert("⚠️ يرجى إدخال المعرف أو الرابط المطلوب!"); return; }
+  const rawPassword = (document.getElementById("srv-password-input")?.value || "").trim();
+  if (!rawTarget) { alert("⚠️ يرجى إدخال البيانات المطلوبة!"); return; }
+
+  const finalTarget = rawPassword ? `${rawTarget} | كلمة المرور: ${rawPassword}` : rawTarget;
 
   const totalPrice = Number(calculateProductFinalPrice(product).toFixed(3));
   if ((users[0].balanceUSD || 0) < totalPrice) { alert("رصيدك لا يكفي لإتمام الطلب!"); return; }
@@ -226,7 +257,7 @@ async function handleServiceOrder(e, catId, catName) {
     userName: users[0].name,
     packageName: product.name,
     qty: 1,
-    target: rawTarget,
+    target: finalTarget,
     price: totalPrice,
     date: new Date(nowTs).toLocaleString("ar-SY"),
     status: "تم الإرسال للمورد ✓"
