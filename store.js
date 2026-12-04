@@ -956,3 +956,12 @@ if (typeof originalHandleServiceOrder === "function") {
     return originalHandleServiceOrder.apply(this, arguments);
   };
 }
+// إصلاح تلقائي لصورة البانر العلوي إن لم تكن محملة
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    const bannerImg = document.querySelector(".banner-card img") || document.querySelector("img[alt*='Banner'], img[src*='banner']");
+    if (bannerImg && (!bannerImg.src || bannerImg.src.includes("undefined") || bannerImg.src === "")) {
+      bannerImg.src = "https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80";
+    }
+  }, 500);
+});
