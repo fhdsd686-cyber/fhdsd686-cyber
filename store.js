@@ -1,5 +1,5 @@
 // ============================================================================
-// ملف واجهة متجر العملاء - الجزء الأول (store.js)
+// ملف واجهة متجر العملاء - الجزء الأول (store.js) - متجر Mohannad kard
 // ============================================================================
 
 let bannerInterval = null;
@@ -58,6 +58,12 @@ function getActiveSupplierConfig(product = null) {
   return detectSupplierAdapter();
 }
 
+function isNoTargetProduct(catName, product = null) {
+  if (product && product.noParams === true) return true;
+  const text = `${catName || ""} ${product?.name || ""}`.toLowerCase();
+  return text.includes("chatgpt") || text.includes("gpt") || text.includes("حساب جاهز") || text.includes("كود");
+}
+
 function cleanupExpiredOrders24h() {
   const orders = getDB("orders", []);
   if (!Array.isArray(orders) || orders.length === 0) return [];
@@ -105,6 +111,13 @@ function calculateProductFinalPrice(product) {
   return Number((supplierPrice + (supplierPrice * (appliedPercent / 100))).toFixed(5));
 }
 
+function isVariableQuantityProduct(product) {
+  if (!product) return false;
+  if (Array.isArray(product.qtyValues) && product.qtyValues.length > 0) return true;
+  const nameLower = (product.name || "").toLowerCase();
+  return nameLower.includes("mtn") || nameLower.includes("syriatel") || nameLower.includes("وحدات");
+}
+
 function formatStoreAmount(usdAmount) {
   const val = Number(usdAmount || 0);
   return displayCurrency === "SYP" ? `${(val * STORE_EXCHANGE_RATE).toFixed(2)} ل.س` : `${val.toFixed(3)} $`;
@@ -141,28 +154,45 @@ function renderCategories(filterText = "") {
 
 function filterCategories() { renderCategories(document.getElementById("category-search")?.value.trim() || ""); }
 
-// دالة تفحص المنتج والقطاع لتحديد هل يحتاج كلمة مرور أو يوزر أو رابط تلقائياً
-function getProductRequirementType(catName, product) {
-  const text = `${catName || ""} ${product?.name || ""}`.toLowerCase();
-  if (text.includes("تيك توك") || text.includes("tiktok") || text.includes("حساب") || text.includes("تسجيل دخول")) {
-    return "user_pass"; // يحتاج يوزر/إيميل + كلمة مرور
+// دالة تفحص بيانات المنتج والمورد تلقائياً لتحديد الحقول المطلوبة بدقة
+function getSupplierProductRequirement(catName, product) {
+  const pName = (product?.name || "").toLowerCase();
+  const cName = (catName || "").toLowerCase();
+  const pField = (product?.paramField || "").toLowerCase();
+
+  // إذا كان المنتج يطلب كلمة مرور أو يوزر بناءً على اسم المورد أو الباقة
+  if (pName.includes("tiktok") || pName.includes("تيك توك") || pName.includes("تسجيل دخول") || pField.includes("password") || pField.includes("username")) {
+    return { type: "user_pass", label: "إيميل أو رقم أو يوزر الحساب:", placeholder: "أدخل الإيميل أو اليوزر هنا", needsPass: true };
   }
-  if (text.includes("متابع") || text.includes("فيسبوك") || text.includes("انستغرام") || text.includes("يوتيوب") || text.includes("رابط")) {
-    return "link"; // يحتاج رابط صفحة
+  if (cName.includes("متابع") || cName.includes("فيسبوك") || cName.includes("انستغرام") || cName.includes("يوتيوب") || pName.includes("رابط")) {
+    return { type: "link", label: "رابط الصفحة أو الحساب:", placeholder: "https://...", needsPass: false };
   }
-  return "id"; // افتهاري: معرف لاعب ID
+  if (cName.includes("mtn") || cName.includes("سيرياتيل") || cName.includes("syriatel") || cName.includes("رصيد")) {
+    return { type: "phone", label: "رقم الهاتف (بدون +963):", placeholder: "09xxxxxxxx", needsPass: false };
+  }
+  return { type: "id", label: "معرف اللاعب (ID) أو الحساب:", placeholder: "أدخل الـ ID المطلوب", needsPass: false };
 }
 
 function openCategory(catId, catName, catImage, parentInfo = null) {
   const users = getDB("users", []);
   if (!users[0] || !users[0].name || users[0].name === "زائر") { if (typeof openAuthModal === "function") openAuthModal(); return; }
   currentParentCategory = parentInfo;
-  document.getElementById("categories-container").classList.add("hidden");
+  document.getElementById("categories-container")?.classList.add("hidden");
   document.querySelector(".search-pill-box")?.classList.add("hidden");
   document.getElementById("products-view")?.classList.remove("hidden");
   document.getElementById("current-category-title").innerText = catName;
   const container = document.getElementById("products-container");
   const defImg = (catImage && catImage.trim().length > 10) ? catImage : "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=300&q=80";
+
+  const fallbackCats = typeof initialCategories !== "undefined" ? initialCategories : [];
+  let allCats = getDB("categories", fallbackCats);
+  if (!Array.isArray(allCats) || !allCats.length) allCats = fallbackCats;
+  const subs = allCats.filter(c => c.parentId === catId);
+  if (subs.length > 0) {
+    container.className = "categories-app-grid";
+    container.innerHTML = subs.map(s => `<div class="cat-app-item" onclick="openCategory('${s.id}','${s.name.replace(/'/g, "\\'")}','${s.image || defImg}',{id:'${catId}',name:'${catName.replace(/'/g, "\\'")}',image:'${defImg}'})"><div class="cat-app-avatar"><img src="${s.image || defImg}"></div><span class="cat-app-label">${s.name}</span></div>`).join("");
+    return;
+  }
 
   const catProducts = getDB("products", []).filter(p => p.categoryId === catId);
   if (!catProducts.length) {
@@ -174,12 +204,14 @@ function openCategory(catId, catName, catImage, parentInfo = null) {
   let opts = `<option value="" disabled selected>اختر الباقة المناسبة</option>`;
   catProducts.forEach(p => {
     const unitUSD = calculateProductFinalPrice(p);
-    opts += `<option value="${p.id}" data-price="${unitUSD}">${p.name} (${formatStoreAmount(unitUSD)})</option>`;
+    const isVar = isVariableQuantityProduct(p);
+    const noTarget = isNoTargetProduct(catName, p);
+    opts += `<option value="${p.id}" data-price="${unitUSD}" data-notarget="${noTarget ? '1' : '0'}">${p.name} (${formatStoreAmount(unitUSD)})</option>`;
   });
 
-  // فحص أول منتج افتراضياً لتحديد شكل الحقول المطلوبة
   const firstProd = catProducts[0];
-  const reqType = getProductRequirementType(catName, firstProd);
+  const reqInfo = getSupplierProductRequirement(catName, firstProd);
+  const hideTarget = isNoTargetProduct(catName, firstProd);
 
   container.className = "service-order-wrapper";
   container.innerHTML = `
@@ -187,16 +219,16 @@ function openCategory(catId, catName, catImage, parentInfo = null) {
       <div class="service-logo-box"><img src="${defImg}"></div>
       <h2 class="service-title-text">${catName}</h2>
     </div>
-    <form class="service-order-form" onsubmit="handleServiceOrder(event,'${catId}','${catName.replace(/'/g, "\\'")}')">
+    <form class="service-order-form" onsubmit="handleServiceOrder(event,'${catId}','${catName.replace(/'/g, "\\conect\\'")}')">
       
-      <div class="field-block" id="srv-target-block">
-        <label class="field-label" id="dynamic-field-label">${reqType === 'user_pass' ? 'إيميل أو رقم أو يوزر الحساب:' : (reqType === 'link' ? 'رابط الصفحة أو الحساب:' : 'معرف اللاعب (ID) أو الحساب:')}</label>
-        <input type="text" id="srv-target-input" class="field-input" placeholder="${reqType === 'user_pass' ? 'أدخل الإيميل أو اليوزر هنا' : (reqType === 'link' ? 'https://...' : 'أدخل الـ ID هنا')}" required dir="ltr">
+      <div class="field-block ${hideTarget ? 'hidden' : ''}" id="srv-target-block">
+        <label class="field-label" id="dynamic-field-label">${reqInfo.label}</label>
+        <input type="text" id="srv-target-input" class="field-input" placeholder="${reqInfo.placeholder}" ${hideTarget ? '' : 'required'} dir="ltr">
       </div>
 
-      <div class="field-block ${reqType === 'user_pass' ? '' : 'hidden'}" id="srv-password-container">
+      <div class="field-block ${reqInfo.needsPass ? '' : 'hidden'}" id="srv-password-container">
         <label class="field-label">كلمة المرور:</label>
-        <input type="password" id="srv-password-input" class="field-input" placeholder="كلمة المرور الخاصة بالحساب" ${reqType === 'user_pass' ? 'required' : ''} dir="ltr">
+        <input type="password" id="srv-password-input" class="field-input" placeholder="كلمة المرور الخاصة بالحساب" ${reqInfo.needsPass ? 'required' : ''} dir="ltr">
       </div>
 
       <div class="field-block">
@@ -218,33 +250,40 @@ function openCategory(catId, catName, catImage, parentInfo = null) {
   `;
 }
 
-// التحديث التلقائي للحقول عند تغيير الباقة ضمن نفس القسم
+// التحديث التلقائي للحقول عند تغيير الباقة داخل القسم
 function onPackageSelectChange(catName) {
   const select = document.getElementById("srv-package-select"), display = document.getElementById("srv-price-display");
   if (!select || !display) return;
   const opt = select.options[select.selectedIndex];
   if (!opt || !opt.dataset.price) { display.innerText = formatStoreAmount(0); return; }
-  
+
   const unitUSD = parseFloat(opt.dataset.price) || 0;
   display.innerText = formatStoreAmount(unitUSD);
+
+  const hideTarget = opt.dataset.notarget === "1";
+  const targetBlock = document.getElementById("srv-target-block");
+  const targetInput = document.getElementById("srv-target-input");
+  if (targetBlock && targetInput) {
+    targetBlock.classList.toggle("hidden", hideTarget);
+    if (hideTarget) { targetInput.removeAttribute("required"); targetInput.value = ""; }
+    else { targetInput.setAttribute("required", "required"); }
+  }
 
   const products = getDB("products", []);
   const prod = products.find(p => p.id === select.value);
   if (prod) {
-    const reqType = getProductRequirementType(catName, prod);
+    const reqInfo = getSupplierProductRequirement(catName, prod);
     const labelEl = document.getElementById("dynamic-field-label");
     const passBlock = document.getElementById("srv-password-container");
     const passInput = document.getElementById("srv-password-input");
-    const targetInput = document.getElementById("srv-target-input");
 
-    if (reqType === 'user_pass') {
-      if (labelEl) labelEl.innerText = "إيميل أو رقم أو يوزر الحساب:";
-      if (targetInput) targetInput.placeholder = "أدخل الإيميل أو اليوزر هنا";
+    if (labelEl) labelEl.innerText = reqInfo.label;
+    if (targetInput) targetInput.placeholder = reqInfo.placeholder;
+
+    if (reqInfo.needsPass) {
       passBlock?.classList.remove("hidden");
       passInput?.setAttribute("required", "required");
     } else {
-      if (labelEl) labelEl.innerText = reqType === 'link' ? "رابط الصفحة أو الحساب:" : "معرف اللاعب (ID) أو الحساب:";
-      if (targetInput) targetInput.placeholder = reqType === 'link' ? "https://..." : "أدخل الـ ID هنا";
       passBlock?.classList.add("hidden");
       passInput?.removeAttribute("required");
     }
@@ -260,11 +299,13 @@ async function handleServiceOrder(e, catId, catName) {
   const product = getDB("products", []).find(p => p.id === prodId);
   if (!product) return;
 
+  const isNoTarget = isNoTargetProduct(catName, product) || (selectEl.options[selectEl.selectedIndex]?.dataset.notarget === "1");
   const rawTarget = (document.getElementById("srv-target-input")?.value || "").trim();
   const rawPassword = (document.getElementById("srv-password-input")?.value || "").trim();
-  if (!rawTarget) { alert("⚠️ يرجى إدخال البيانات المطلوبة!"); return; }
 
-  const finalTarget = rawPassword ? `${rawTarget} | كلمة المرور: ${rawPassword}` : rawTarget;
+  if (!isNoTarget && !rawTarget) { alert("⚠️ يرجى إدخال البيانات المطلوبة!"); return; }
+
+  const finalTarget = rawPassword ? `${rawTarget} | كلمة المرور: ${rawPassword}` : (rawTarget || "تسليم بالحساب / الرد");
 
   const totalPrice = Number(calculateProductFinalPrice(product).toFixed(3));
   if ((users[0].balanceUSD || 0) < totalPrice) { alert("رصيدك لا يكفي لإتمام الطلب!"); return; }
