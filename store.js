@@ -965,14 +965,5 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 500);
 });
-// تفعيل الضغط على البانر الإعلاني ليفتح رابط قناة الواتساب
-document.addEventListener("click", function(e) {
-  const banner = e.target.closest(".banner-card") || e.target.closest("#banner-container") || e.target.closest("img[src*='postimg']");
-  if (banner) {
-    const s = getDB("site_settings", {});
-    const waChannel = s.whatsappChannel || s.whatsapp_channel || s.channel || "https://whatsapp.com/channel/0029VbDNp9Zelah1rju4n";
-    if (waChannel) {
-      window.open(waChannel, "_blank");
-    }
-  }
+
 });
