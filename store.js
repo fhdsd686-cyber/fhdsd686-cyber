@@ -966,4 +966,19 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 500);
 });
 
+// تفعيل رابط قناة الواتساب حصرياً عند الضغط على صندوق البانر فقط
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    const bannerBox = document.querySelector(".banner-card");
+    if (bannerBox) {
+      bannerBox.style.cursor = "pointer";
+      bannerBox.onclick = function(e) {
+        const s = getDB("site_settings", {});
+        const waChannel = s.whatsappChannel || s.whatsapp_channel || s.channel || "https://whatsapp.com/channel/0029VbDNp9Zelah1rju4n";
+        if (waChannel) {
+          window.open(waChannel, "_blank");
+        }
+      };
+    }
+  }, 1000);
 });
