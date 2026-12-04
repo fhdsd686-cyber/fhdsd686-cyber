@@ -896,3 +896,63 @@ function toggleSidebar(force) {
   drawer.classList.toggle("open", !isOpen);
   backdrop.classList.toggle("hidden", isOpen);
 }
+// ============================================================================
+// الإضافة الذكية التلقائية لحقول المورد (تضاف حصرياً في نهاية ملف store.js)
+// ============================================================================
+document.addEventListener("change", function(e) {
+  if (e.target && e.target.id === "srv-package-select") {
+    const select = e.target;
+    const selectedOpt = select.options[select.selectedIndex];
+    const prodName = (selectedOpt ? selectedOpt.text : "").toLowerCase();
+    
+    // البحث عن حقل الإدخال الأساسي وحقل كلمة المرور إن وجد في النموذج الحالي
+    let passBlock = document.getElementById("srv-password-dynamic-block");
+    let targetLabel = document.getElementById("srv-target-label") || document.querySelector(".field-block label");
+
+    // التحقق إذا كان المنتج يحتاج يوزر وكلمة مرور (مثل تيك توك والحسابات)
+    const needsAuth = prodName.includes("تيك توك") || prodName.includes("tiktok") || prodName.includes("حساب") || prodName.includes("باسورد");
+
+    if (needsAuth) {
+      if (!passBlock) {
+        const targetBlock = document.getElementById("srv-target-block") || document.querySelector(".field-block");
+        if (targetBlock) {
+          passBlock = document.createElement("div");
+          passBlock.id = "srv-password-dynamic-block";
+          passBlock.className = "field-block";
+          passBlock.style.marginTop = "10px";
+          passBlock.innerHTML = `
+            <label class="field-label" style="color:#38bdf8;">كلمة المرور المطلوبة بالحساب:</label>
+            <input type="password" id="srv-dynamic-password-input" class="field-input" placeholder="أدخل كلمة المرور هنا" required dir="ltr">
+          `;
+          targetBlock.parentNode.insertBefore(passBlock, targetBlock.nextSibling);
+        }
+      } else {
+        passBlock.classList.remove("hidden");
+        const passInp = document.getElementById("srv-dynamic-password-input");
+        if (passInp) passInp.setAttribute("required", "required");
+      }
+      if (targetLabel) targetLabel.innerText = "إيميل أو رقم أو يوزر الحساب:";
+    } else {
+      if (passBlock) {
+        passBlock.classList.add("hidden");
+        const passInp = document.getElementById("srv-dynamic-password-input");
+        if (passInp) passInp.removeAttribute("required");
+      }
+    }
+  }
+});
+
+// تعديل إرسال الطلب ليشمل كلمة المرور التلقائية إن وجدت
+const originalHandleServiceOrder = window.handleServiceOrder;
+if (typeof originalHandleServiceOrder === "function") {
+  window.handleServiceOrder = async function(e, catId, catName) {
+    const passInp = document.getElementById("srv-dynamic-password-input");
+    const targetInp = document.getElementById("srv-target-input");
+    if (passInp && passInp.value && targetInp) {
+      if (!targetInp.value.includes("كلمة المرور:")) {
+        targetInp.value = `${targetInp.value.trim()} | كلمة المرور: ${passInp.value.trim()}`;
+      }
+    }
+    return originalHandleServiceOrder.apply(this, arguments);
+  };
+}
