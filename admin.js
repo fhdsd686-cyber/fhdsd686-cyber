@@ -612,3 +612,42 @@ if (typeof originalRenderAdminCategories === "function") {
     }, 100);
   };
 }
+// حقن وتفعيل أزرار الحذف في جدول الأقسام الحالية فوراً
+document.addEventListener("DOMContentLoaded", () => {
+  const fixCategoryDeleteButtons = () => {
+    const rows = document.querySelectorAll("tr, .admin-row");
+    rows.forEach(row => {
+      const nameCell = row.querySelector("td:nth-child(1), td:nth-child(2), .cat-name");
+      const actionCell = row.querySelector("td:last-child, .action-cell");
+      
+      if (nameCell && actionCell && (actionCell.innerText.trim() === "-" || actionCell.innerHTML.trim() === "-")) {
+        const catNameText = nameCell.innerText.trim();
+        const cats = getDB("categories", []);
+        const matchedCat = cats.find(c => c.name && c.name.trim() === catNameText);
+        
+        if (matchedCat && matchedCat.id) {
+          actionCell.innerHTML = `<button type="button" onclick="adminDeleteCategoryDirect('${matchedCat.id}')" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:bold;"><i class="fa-solid fa-trash"></i> حذف</button>`;
+        }
+      }
+    });
+  };
+
+  // تشغيل الإصلاح بعد تحميل الصفحة وتكراره عند أي تحديث للجدول
+  setTimeout(fixCategoryDeleteButtons, 800);
+  setInterval(fixCategoryDeleteButtons, 2000);
+});
+
+// دالة تنفيذ الحذف المباشر للقسم
+window.adminDeleteCategoryDirect = function(catId) {
+  if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً من المتجر؟")) {
+    let cats = getDB("categories", []);
+    cats = cats.filter(c => String(c.id) !== String(catId));
+    setDB("categories", cats);
+    alert("✅ تم حذف القسم بنجاح!");
+    if (typeof renderAdminCategories === "function") {
+      renderAdminCategories();
+    } else {
+      location.reload();
+    }
+  }
+};
