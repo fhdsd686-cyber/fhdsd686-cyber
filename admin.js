@@ -570,3 +570,45 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
+// إضافة وإدارة زر حذف القسم تلقائياً في جدول الإدارة
+document.addEventListener("click", function(e) {
+  if (e.target && (e.target.classList.contains("btn-delete-cat") || e.target.closest(".btn-delete-cat"))) {
+    const btn = e.target.closest(".btn-delete-cat");
+    const catId = btn ? btn.dataset.id : null;
+    if (!catId) return;
+    
+    if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً؟")) {
+      let cats = getDB("categories", []);
+      cats = cats.filter(c => String(c.id) !== String(catId));
+      setDB("categories", cats);
+      alert("✅ تم حذف القسم بنجاح!");
+      if (typeof renderAdminCategories === "function") renderAdminCategories();
+      else location.reload();
+    }
+  }
+});
+
+// حقن زر الحذف وتفعيله في جدول الأقسام الحالية
+const originalRenderAdminCategories = window.renderAdminCategories;
+if (typeof originalRenderAdminCategories === "function") {
+  window.renderAdminCategories = function() {
+    originalRenderAdminCategories.apply(this, arguments);
+    setTimeout(() => {
+      document.querySelectorAll("tr, .admin-row").forEach(row => {
+        const actionCol = row.querySelector("td:last-child, .action-cell");
+        if (actionCol && (actionCol.innerText.includes("-") || actionCol.innerHTML.trim() === "-")) {
+          // محاولة استخراج معرف القسم من السطر
+          const editBtn = row.querySelector("[onclick*='editCategory'], [onclick*='deleteCategory']");
+          let catId = "";
+          if (editBtn) {
+            const match = editBtn.getAttribute("onclick").match(/['"]([^'"]+)['"]/);
+            if (match) catId = match[1];
+          }
+          if (catId && !actionCol.querySelector(".btn-delete-cat")) {
+            actionCol.innerHTML = `<button type="button" class="btn-delete-cat" data-id="${catId}" style="background:#ef4444;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;"><i class="fa-solid fa-trash"></i> حذف</button>`;
+          }
+        }
+      });
+    }, 100);
+  };
+}
