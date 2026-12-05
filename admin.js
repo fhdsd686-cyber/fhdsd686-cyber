@@ -186,7 +186,7 @@ function loadSiteSettingsIntoForm() {
 
   const nameEl = document.getElementById("setting-site-name");
   const waEl = document.getElementById("setting-whatsapp-number");
-  const channelEl = document.getElementById("setting-whatsapp-channel"); // خانة قناة الواتساب الجديدة
+  const channelEl = document.getElementById("setting-whatsapp-channel");
   const logoEl = document.getElementById("setting-site-logo");
   const bannerEl = document.getElementById("setting-site-banner");
 
@@ -302,7 +302,7 @@ window.adminViewUserDetails = function(userKey) {
   const name = userData.fullname || userData.name || "غير متوفر";
   const username = userData.name || "غير متوفر";
   const email = userData.email || "غير متوفر";
-  const password = userData.password || "غير مسجلة محلياً (مشفرة بـ Firebase Auth)";
+  const password = userData.password || "غير مسجلة محلياً";
   const role = userData.role || "عضو";
   const balance = parseFloat(userData.balanceUSD || 0).toFixed(3);
   const createdAt = userData.createdAt || userData.joinedAt || "غير متوفر";
@@ -445,12 +445,40 @@ function populateAdminParentCategories() {
   sel.innerHTML = `<option value="">قسم رئيسي</option>` + categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
 }
 
+// دالة عرض الأقسام الحالية مع زر الحذف الفعال
 function renderAdminCategories() {
   const tbody = document.getElementById("admin-categories-table");
   if (!tbody) return;
   const categories = getDB("categories", typeof initialCategories !== "undefined" ? initialCategories : []);
-  tbody.innerHTML = categories.map(c => `<tr><td>${c.name}</td><td>رئيسي</td><td>-</td></tr>`).join("");
+  
+  if (!categories.length) {
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#94a3b8;">لا توجد أقسام حالياً.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = categories.map(c => `
+    <tr>
+      <td>${c.name}</td>
+      <td>رئيسي</td>
+      <td>
+        <button type="button" onclick="adminDeleteCategoryDirect('${c.id}')" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:0.75rem; font-weight:bold;">
+          <i class="fa-solid fa-trash"></i> حذف
+        </button>
+      </td>
+    </tr>
+  `).join("");
 }
+
+// دالة تنفيذ الحذف الفوري للقسم وتحديث الجدول
+window.adminDeleteCategoryDirect = function(catId) {
+  if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً من المتجر؟")) {
+    let cats = getDB("categories", []);
+    cats = cats.filter(c => String(c.id) !== String(catId));
+    setDB("categories", cats);
+    alert("✅ تم حذف القسم بنجاح!");
+    renderAdminCategories();
+  }
+};
 
 // طلبات الإيداع مع الحذف التلقائي بعد 48 ساعة
 function renderAdminDepositRequests() {
@@ -570,84 +598,3 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
-// إضافة وإدارة زر حذف القسم تلقائياً في جدول الإدارة
-document.addEventListener("click", function(e) {
-  if (e.target && (e.target.classList.contains("btn-delete-cat") || e.target.closest(".btn-delete-cat"))) {
-    const btn = e.target.closest(".btn-delete-cat");
-    const catId = btn ? btn.dataset.id : null;
-    if (!catId) return;
-    
-    if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً؟")) {
-      let cats = getDB("categories", []);
-      cats = cats.filter(c => String(c.id) !== String(catId));
-      setDB("categories", cats);
-      alert("✅ تم حذف القسم بنجاح!");
-      if (typeof renderAdminCategories === "function") renderAdminCategories();
-      else location.reload();
-    }
-  }
-});
-
-// حقن زر الحذف وتفعيله في جدول الأقسام الحالية
-const originalRenderAdminCategories = window.renderAdminCategories;
-if (typeof originalRenderAdminCategories === "function") {
-  window.renderAdminCategories = function() {
-    originalRenderAdminCategories.apply(this, arguments);
-    setTimeout(() => {
-      document.querySelectorAll("tr, .admin-row").forEach(row => {
-        const actionCol = row.querySelector("td:last-child, .action-cell");
-        if (actionCol && (actionCol.innerText.includes("-") || actionCol.innerHTML.trim() === "-")) {
-          // محاولة استخراج معرف القسم من السطر
-          const editBtn = row.querySelector("[onclick*='editCategory'], [onclick*='deleteCategory']");
-          let catId = "";
-          if (editBtn) {
-            const match = editBtn.getAttribute("onclick").match(/['"]([^'"]+)['"]/);
-            if (match) catId = match[1];
-          }
-          if (catId && !actionCol.querySelector(".btn-delete-cat")) {
-            actionCol.innerHTML = `<button type="button" class="btn-delete-cat" data-id="${catId}" style="background:#ef4444;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;"><i class="fa-solid fa-trash"></i> حذف</button>`;
-          }
-        }
-      });
-    }, 100);
-  };
-}
-// حقن وتفعيل أزرار الحذف في جدول الأقسام الحالية فوراً
-document.addEventListener("DOMContentLoaded", () => {
-  const fixCategoryDeleteButtons = () => {
-    const rows = document.querySelectorAll("tr, .admin-row");
-    rows.forEach(row => {
-      const nameCell = row.querySelector("td:nth-child(1), td:nth-child(2), .cat-name");
-      const actionCell = row.querySelector("td:last-child, .action-cell");
-      
-      if (nameCell && actionCell && (actionCell.innerText.trim() === "-" || actionCell.innerHTML.trim() === "-")) {
-        const catNameText = nameCell.innerText.trim();
-        const cats = getDB("categories", []);
-        const matchedCat = cats.find(c => c.name && c.name.trim() === catNameText);
-        
-        if (matchedCat && matchedCat.id) {
-          actionCell.innerHTML = `<button type="button" onclick="adminDeleteCategoryDirect('${matchedCat.id}')" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:bold;"><i class="fa-solid fa-trash"></i> حذف</button>`;
-        }
-      }
-    });
-  };
-
-  // تشغيل الإصلاح بعد تحميل الصفحة وتكراره عند أي تحديث للجدول
-  setTimeout(fixCategoryDeleteButtons, 800);
-  setInterval(fixCategoryDeleteButtons, 2000);
-});
-
-// دالة تنفيذ الحذف المباشر للقسم
-window.adminDeleteCategoryDirect = function(catId) {
-  if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً من المتجر؟")) {
-    let cats = getDB("categories", []);
-    cats = cats.filter(c => String(c.id) !== String(catId));
-    setDB("categories", cats);
-    alert("✅ تم حذف القسم بنجاح!");
-    if (typeof renderAdminCategories === "function") {
-      renderAdminCategories();
-    } else {
-      location.reload();
-    }
-  }
-};
