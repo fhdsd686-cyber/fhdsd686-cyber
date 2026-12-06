@@ -600,6 +600,7 @@ function searchSupplierCatalog() {
 }
 // استرجاع رابط وتوكن المورد تلقائياً في مربعات الإدخال عند تحميل قسم المورد
 // تعبئة رابط وتوكن المورد تلقائياً فور فتح صفحة الإدارة
+// تعبئة رابط وتوكن المورد تلقائياً فور فتح صفحة الإدارة
 document.addEventListener("DOMContentLoaded", () => {
   setTimeout(() => {
     const inputs = document.querySelectorAll("input");
@@ -608,11 +609,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     inputs.forEach(inp => {
       const ph = (inp.placeholder || "").toLowerCase();
-      if ((ph.includes("رابط") || ph.includes("api") || ph.includes("المورد")) && !inp.value) {
-        inp.value = savedUrl;
+      if (ph.includes("رابط") || ph.includes("api") || ph.includes("المورد")) {
+        if (!inp.value) inp.value = savedUrl;
       }
-      if ((ph.includes("مفتاح") || ph.includes("token") || ph.includes("key") || ph.includes("أدخل مفتاح")) && !inp.value) {
-        inp.value = savedToken;
+      if (ph.includes("مفتاح") || ph.includes("token") || ph.includes("key")) {
+        if (!inp.value) inp.value = savedToken;
       }
     });
   }, 1000);
