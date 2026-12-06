@@ -497,96 +497,19 @@ function renderAdminDepositRequests() {
 
   if (filteredRequests.length !== requests.length) {
     setDB("deposit_requests", filteredRequests);
-    requests = filteredRequests;
-  }
-
-  if (!requests.length) {
-    container.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:20px;">لا توجد طلبات إيداع حديثة (تم حذف الطلبات الأقدم من 48 ساعة تلقائياً).</p>`;
-    return;
-  }
-
-  container.innerHTML = requests.slice().reverse().map((req, revIdx) => {
-    const originalIndex = requests.length - 1 - revIdx;
-    const amt = parseFloat(req.amountUSD || req.amount || 0);
-    const isPending = !req.status || req.status === "pending" || req.status === "معلق";
-
-    const actionsHTML = isPending
-      ? `<div style="display:flex; gap:8px; margin-top:10px;">
-           <button type="button" onclick="approveDepositRequest(${originalIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">
-             <i class="fa-solid fa-check"></i> قبول وإضافة الرصيد
-           </button>
-           <button type="button" onclick="rejectDepositRequest(${originalIndex})" style="flex:1; background:#ef4444; color:#fff; border:none; padding:8px; border-radius:8px; font-weight:bold; cursor:pointer;">
-             <i class="fa-solid fa-xmark"></i> رفض
-           </button>
-         </div>`
-      : "";
-
-    return `
-      <div style="background:#0c1527; padding:12px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2);">
-        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-          <strong>${req.userName || req.userEmail || "مستخدم"}</strong>
-          <span style="color:#38bdf8; font-weight:800;">$${amt.toFixed(2)}</span>
-        </div>
-        <div style="font-size:0.78rem; color:#cbd5e1;">المرسل: ${req.sender || "-"} | الحالة: ${req.status || "معلق"}</div>
-        ${actionsHTML}
-      </div>
-    `;
-  }).join("");
+    requests = filteredRequestfunction populateSupplierCategoriesDropdown() {
+  const selectEl = document.getElementById("supplier-target-category");
+  if (!selectEl) return;
+  const categories = getDB("categories", []);
+  selectEl.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join("");
 }
 
-window.approveDepositRequest = function(index) {
-  const requests = getDB("deposit_requests", []);
-  const req = requests[index];
-  if (!req) return;
-
-  const amt = parseFloat(req.amountUSD || req.amount || 0);
-  const userKey = (req.userEmail || req.userName || "").toLowerCase().trim();
-
-  const registry = getDB("cloud_users_registry", {});
-  if (registry[userKey]) {
-    registry[userKey].balanceUSD = (parseFloat(registry[userKey].balanceUSD || 0) + amt);
-    setDB("cloud_users_registry", registry);
-  }
-
-  const users = getDB("users", []);
-  const uIdx = users.findIndex(u => (u.email || u.name || "").toLowerCase().trim() === userKey);
-  if (uIdx !== -1) {
-    users[uIdx].balanceUSD = (parseFloat(users[uIdx].balanceUSD || 0) + amt);
-    setDB("users", users);
-  }
-
-  const currentUser = getDB("currentUser", null);
-  if (currentUser && (currentUser.email || currentUser.name || "").toLowerCase().trim() === userKey) {
-    currentUser.balanceUSD = (parseFloat(currentUser.balanceUSD || 0) + amt);
-    setDB("currentUser", currentUser);
-  }
-
-  requests[index].status = "approved";
-  setDB("deposit_requests", requests);
-
-  alert(`✅ تم قبول الطلب وإضافة $${amt.toFixed(2)} لحساب المستخدم بنجاح!`);
-  renderAdminDepositRequests();
-  renderAdminStats();
-};
-
-window.rejectDepositRequest = function(index) {
-  if (!confirm("هل أنت متأكد من رفض هذا الطلب؟")) return;
-  const requests = getDB("deposit_requests", []);
-  if (!requests[index]) return;
-
-  requests[index].status = "مرفوض";
-  setDB("deposit_requests", requests);
-  renderAdminDepositRequests();
-};
-
-function renderAdminDepositMethods() {
-  const container = document.getElementById("admin-methods-container");
+function searchSupplierCatalog() {
+  const container = document.getElementById("supplier-results-container");
   if (!container) return;
-  const methods = getDB("depositMethods", []);
-  container.innerHTML = methods.map(m => `<div style="background:#0c1527; padding:12px; border-radius:12px; margin-bottom:8px;"><strong>${m.name}</strong> - ${m.account}</div>`).join("");
+  container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
 
-function populateSupplierCategoriesDropdown() {
   const selectEl = document.getElementById("supplier-target-category");
   if (!selectEl) return;
   const categories = getDB("categories", []);
