@@ -628,3 +628,37 @@ document.addEventListener("click", function(e) {
     if (tokenInput && tokenInput.value) localStorage.setItem("supplier_api_key", tokenInput.value.trim());
   }
 });
+// ثبات وثائق المورد وحفظها تلقائياً عند الكتابة أو الحفظ
+document.addEventListener("DOMContentLoaded", () => {
+  const applySupplierData = () => {
+    const urlInput = document.getElementById("gateway-api-endpoint");
+    const tokenInput = document.getElementById("gateway-secret-token");
+
+    const savedUrl = localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products";
+    const savedToken = localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
+
+    if (urlInput) {
+      if (!urlInput.value) urlInput.value = savedUrl;
+      urlInput.oninput = () => localStorage.setItem("supplier_api_url", urlInput.value.trim());
+    }
+
+    if (tokenInput) {
+      if (!tokenInput.value) tokenInput.value = savedToken;
+      tokenInput.oninput = () => localStorage.setItem("supplier_api_key", tokenInput.value.trim());
+    }
+  };
+
+  setTimeout(applySupplierData, 800);
+  setInterval(applySupplierData, 1500);
+});
+
+// حفظ البيانات فور الضغط على زر حفظ المورد
+document.addEventListener("click", function(e) {
+  if (e.target && (e.target.innerText.includes("حفظ المورد") || e.target.closest("[onclick*='savePaymentGateway']"))) {
+    const urlInput = document.getElementById("gateway-api-endpoint");
+    const tokenInput = document.getElementById("gateway-secret-token");
+    if (urlInput && urlInput.value) localStorage.setItem("supplier_api_url", urlInput.value.trim());
+    if (tokenInput && tokenInput.value) localStorage.setItem("supplier_api_key", tokenInput.value.trim());
+    alert("✅ تم حفظ بيانات المورد بنجاح ولن تختفي أبداً!");
+  }
+});
