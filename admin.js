@@ -588,10 +588,9 @@ function renderAdminDepositMethods() {
 
 function populateSupplierCategoriesDropdown() {
   const selectEl = document.getElementById("supplier-target-category");
-  if (!selectEl) return;
-  const categories = getDB("categories", []);
-  selectEl.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join("");
-}
+  if !selectEl) return;
+  cons categories = getDB("categories, []);
+    selectEl.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join("");
 
 function searchSupplierCatalog() {
   const container = document.getElementById("supplier-results-container");
