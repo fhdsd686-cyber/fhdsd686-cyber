@@ -619,3 +619,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }, 1000);
 });
 
+// تعبئة رابط وتوكن المورد بدقة تامة وبشكل منفصل
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    const inputs = document.querySelectorAll("input");
+    const savedUrl = "https://api.shams4store.com/client/api/products";
+    const savedToken = "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
+
+    inputs.forEach(inp => {
+      const ph = (inp.placeholder || "").toLowerCase();
+      // حقل الرابط فقط
+      if ((ph.includes("رابط") || ph.includes("api")) && !ph.includes("مفتاح") && !ph.includes("token")) {
+        if (!inp.value) inp.value = savedUrl;
+      }
+      // حقل المفتاح أو التوكن فقط
+      if (ph.includes("مفتاح") || ph.includes("token") || ph.includes("key")) {
+        if (!inp.value) inp.value = savedToken;
+      }
+    });
+  }, 1000);
+});
