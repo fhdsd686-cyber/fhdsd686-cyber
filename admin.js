@@ -598,3 +598,39 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
+// حفظ واسترجاع بيانات مورد شمس تلقائياً في الحقول عند فتح قسم جلب المنتجات
+document.addEventListener("click", function(e) {
+  if (e.target && (e.target.innerText.includes("جلب المنتجات") || e.target.closest("[onclick*='import-supplier']"))) {
+    setTimeout(() => {
+      const inputs = document.querySelectorAll("input");
+      const savedUrl = localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products";
+      const savedToken = localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
+      
+      inputs.forEach(inp => {
+        const ph = (inp.placeholder || "").toLowerCase();
+        if (ph.includes("رابط") || ph.includes("api")) {
+          inp.value = savedUrl;
+        }
+        if (ph.includes("مفتاح") || ph.includes("token") || ph.includes("key") || ph.includes("أدخل مفتاح")) {
+          inp.value = savedToken;
+        }
+      });
+    }, 300);
+  }
+});
+
+// حفظ البيانات عند الضغط على زر الحفظ وجلب المنتجات
+document.addEventListener("click", function(e) {
+  if (e.target && (e.target.innerText.includes("حفظ المورد") || e.target.closest("[onclick*='saveSupplier']"))) {
+    const inputs = document.querySelectorAll("input");
+    inputs.forEach(inp => {
+      const ph = (inp.placeholder || "").toLowerCase();
+      if (ph.includes("رابط") || ph.includes("api")) {
+        if (inp.value) localStorage.setItem("supplier_api_url", inp.value.trim());
+      }
+      if (ph.includes("مفتاح") || ph.includes("token") || ph.includes("key")) {
+        if (inp.value) localStorage.setItem("supplier_api_key", inp.value.trim());
+      }
+    });
+  }
+});
