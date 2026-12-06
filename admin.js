@@ -598,3 +598,24 @@ function searchSupplierCatalog() {
   if (!container) return;
   container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
 }
+// استرجاع رابط وتوكن المورد تلقائياً في مربعات الإدخال عند تحميل قسم المورد
+document.addEventListener("DOMContentLoaded", () => {
+  const checkSupplierInputs = setInterval(() => {
+    const urlInput = document.getElementById("gateway-api-endpoint") || document.querySelector("input[placeholder*='رابط']") || document.querySelectorAll("input")[0];
+    const savedUrl = getDB("supplier_api_url", "https://api.shams4store.com/client/api/products");
+    const savedToken = getDB("supplier_api_key", "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427");
+
+    // تعبئة الحقول إن وجدت وكانت فارغة
+    const inputs = document.querySelectorAll("input");
+    inputs.forEach(inp => {
+      if ((inp.placeholder && inp.placeholder.includes("رابط")) || inp.value === "") {
+        if (inp.placeholder && (inp.placeholder.includes("رابط") || inp.placeholder.includes("المورد"))) {
+          if (!inp.value) inp.value = savedUrl;
+        }
+        if (inp.placeholder && (inp.placeholder.includes("مفتاح") || inp.placeholder.includes("Token") || inp.placeholder.includes("API"))) {
+          if (!inp.value) inp.value = savedToken;
+        }
+      }
+    });
+  }, 1000);
+});
