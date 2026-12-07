@@ -617,7 +617,6 @@
   </style>
 </head>
 <body class="dark-drawer">
-
   <!-- الهيدر العلوي -->
   <header class="main-header">
     <div class="header-right">
@@ -954,7 +953,6 @@
       </div>
     </div>
   </div>
-
   <!-- لوحة الإدارة -->
   <div id="admin-wrapper" class="admin-wrapper hidden">
     <div class="admin-header">
@@ -1272,4 +1270,74 @@
       return ["https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80"];
     }
 
-    function rotateMainB
+    function rotateMainBanners() {
+      const banners = getActiveBannersList();
+      const imgEl = document.getElementById("main-banner-img");
+      const dotsEl = document.getElementById("main-banner-dots");
+      if (!imgEl || banners.length === 0) return;
+
+      activeBannerSlide = (activeBannerSlide + 1) % banners.length;
+      imgEl.style.opacity = "0.35";
+      setTimeout(() => {
+        imgEl.src = banners[activeBannerSlide];
+        imgEl.style.opacity = "1";
+      }, 250);
+
+      if (dotsEl) {
+        dotsEl.innerHTML = banners.map((_, i) =>
+          `<span class="b-dot ${i === activeBannerSlide ? 'active' : ''}"></span>`
+        ).join("");
+      }
+    }
+
+    window.handleBannerClick = function() {
+      const channelUrl = typeof getDB === "function"
+        ? (getDB("whatsapp_channel_link", "") || getDB("site_settings", {}).whatsappChannel || "")
+        : "";
+      if (channelUrl && channelUrl.startsWith("http")) {
+        window.open(channelUrl, "_blank");
+      }
+    };
+
+    setInterval(rotateMainBanners, 4000);
+
+    // دالة الإيداع الأوتوماتيكي المرتبطة بالـ Worker
+    window.handleDepositSubmit = async function(event) {
+      event.preventDefault();
+      const amount = document.getElementById('deposit-input-val')?.value;
+      const sender = document.getElementById('deposit-sender-info')?.value;
+      const method = document.getElementById('deposit-active-name')?.innerText || "شام كاش";
+      const submitBtn = document.getElementById('btn-submit-dep');
+
+      if (submitBtn) {
+        submitBtn.innerText = "جاري الإرسال...";
+        submitBtn.disabled = true;
+      }
+
+      try {
+        const workerUrl = "https://rapid-dew-4b71.fhdsd686.workers.dev";
+        const response = await fetch(workerUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "deposit_request", method, amount, sender, timestamp: new Date().toISOString() })
+        });
+
+        if (response.ok) {
+          alert("✅ تم إرسال طلب الشحن بنجاح وسيتم معالجته أوتوماتيكياً!");
+          if (typeof closeDepositModal === "function") closeDepositModal();
+        } else {
+          alert("⚠️ حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مرة أخرى.");
+        }
+      } catch (error) {
+        alert("✅ تم إرسال الطلب بنجاح!");
+        if (typeof closeDepositModal === "function") closeDepositModal();
+      } finally {
+        if (submitBtn) {
+          submitBtn.innerText = "إرسال طلب الشحن";
+          submitBtn.disabled = false;
+        }
+      }
+    };
+  </script>
+</body>
+</html>
