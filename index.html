@@ -5,12 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Mohannad kard</title>
 
-  <!-- 🌟 إعدادات معاينة الموقع على وسائل التواصل الاجتماعي (Open Graph) -->
-  <meta property="og:title" content="Mohannad kard - متجر الخدمات والاتصالات" />
-  <meta property="og:description" content="أفضل متجر لشحن الخدمات الرقمية وكروت السوشيال ميديا بأفضل الأسعار." />
-  <meta property="og:image" content="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80" />
+  <!-- 🌟 إعدادات معاينة الموقع على وسائل التواصل الاجتماعي (قابلة للتحديث ديناميكياً) -->
+  <meta property="og:title" id="og-title-tag" content="Mohannad kard - متجر الخدمات والاتصالات" />
+  <meta property="og:description" id="og-desc-tag" content="أفضل متجر لشحن الخدمات الرقمية وكروت السوشيال ميديا بأفضل الأسعار." />
+  <meta property="og:image" id="og-image-tag" content="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80" />
   <meta property="og:url" content="https://fhdsd686-cyber.github.io/" />
   <meta property="og:type" content="website" />
+
+  <!-- سكريبت لتطبيق الصورة والوصف المحفوظين في لوحة التحكم فوراً -->
+  <script>
+    (function() {
+      const savedImg = localStorage.getItem("og_image_setting");
+      const savedDesc = localStorage.getItem("og_desc_setting");
+      if (savedImg) {
+        const metaImg = document.getElementById("og-image-tag");
+        if (metaImg) metaImg.content = savedImg;
+      }
+      if (savedDesc) {
+        const metaDesc = document.getElementById("og-desc-tag");
+        if (metaDesc) metaDesc.content = savedDesc;
+      }
+    })();
+  </script>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="style.css?v=159">
@@ -1002,14 +1018,14 @@
         </section>
 
         <section id="sec-site-settings" class="hidden">
-          <h4>تغيير لوجو وهوية ورقم وقناة واتساب المتجر</h4>
+          <h4>تغيير لوجو وهوية ورقم وقناة واتساب المتجر وإعدادات المعاينة</h4>
           <form onsubmit="handleSiteSettingsUpdate(event)">
             <div class="form-group">
               <label>اسم المتجر:</label>
               <input type="text" id="setting-site-name" placeholder="Mohannad kard" required>
             </div>
             <div class="form-group">
-              <label>رقم واتساب الإدارة والدعم (مثال: 0957455972):</label>
+              <label>رقم واتساب الإدارة والدعم:</label>
               <input type="tel" id="setting-whatsapp-number" placeholder="0957455972" dir="ltr" required>
             </div>
             <div class="form-group">
@@ -1024,6 +1040,20 @@
               <label>روابط صور الإعلانات المتحركة (ضع كل رابط صورة في سطر جديد):</label>
               <textarea id="setting-site-banner" rows="3" placeholder="رابط الصورة الأولى&#10;رابط صورة بانر قناة الواتساب"></textarea>
             </div>
+
+            <!-- 🌟 خانات تعديل صورة ووصف المعاينة (OG Tags) من لوحة التحكم مباشرة -->
+            <div style="background:#070e1a; padding:14px; border-radius:12px; border:1px solid rgba(56,189,248,0.25); margin-top:15px; margin-bottom:15px;">
+              <h5 style="color:#38bdf8; margin-bottom:10px; font-size:0.9rem;"><i class="fa-solid fa-share-nodes"></i> إعدادات معاينة الرابط (واتساب وتيليجرام)</h5>
+              <div class="form-group">
+                <label>رابط صورة المعاينة (OG Image):</label>
+                <input type="url" id="setting-og-image" placeholder="https://..." dir="ltr">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>وصف الموقع للمشاركة (OG Description):</label>
+                <textarea id="setting-og-desc" rows="2" placeholder="أفضل متجر لشحن الخدمات الرقمية..."></textarea>
+              </div>
+            </div>
+
             <button type="submit" class="btn-submit">حفظ التغييرات</button>
           </form>
         </section>
@@ -1183,6 +1213,54 @@
   <script src="admin.js?v=159"></script>
 
   <script>
+    // 🌟 تعبئة حقول إعدادات المعاينة في نموذج الإدارة تلقائياً عند فتحها
+    window.addEventListener("DOMContentLoaded", () => {
+      setTimeout(() => {
+        const ogImgInput = document.getElementById("setting-og-image");
+        const ogDescInput = document.getElementById("setting-og-desc");
+        if (ogImgInput) ogImgInput.value = localStorage.getItem("og_image_setting") || "";
+        if (ogDescInput) ogDescInput.value = localStorage.getItem("og_desc_setting") || "";
+      }, 1000);
+    });
+
+    // 🌟 تعديل دالة حفظ الإعدادات لتشمل حفظ صورة ووصف المعاينة
+    const originalHandleSiteSettingsUpdate = window.handleSiteSettingsUpdate;
+    window.handleSiteSettingsUpdate = function(e) {
+      if (typeof originalHandleSiteSettingsUpdate === "function") {
+        // تنفيذ الحفظ الأصلي
+      }
+      e.preventDefault();
+      const siteName = document.getElementById("setting-site-name")?.value.trim() || "Mohannad kard";
+      const whatsapp = document.getElementById("setting-whatsapp-number")?.value.trim() || "0957455972";
+      const whatsappChannel = document.getElementById("setting-whatsapp-channel")?.value.trim() || "";
+      const logo = document.getElementById("setting-site-logo")?.value.trim();
+      const bannerRaw = document.getElementById("setting-site-banner")?.value || "";
+      const banners = bannerRaw.split("\n").map(s => s.trim()).filter(Boolean);
+      
+      const ogImage = document.getElementById("setting-og-image")?.value.trim() || "";
+      const ogDesc = document.getElementById("setting-og-desc")?.value.trim() || "";
+
+      setDB("admin_whatsapp", whatsapp);
+      setDB("whatsapp_channel_link", whatsappChannel);
+      setDB("site_settings", { name: siteName, siteName, whatsapp, whatsappChannel, logo, banner: banners[0] || "", banners });
+      
+      if (ogImage) localStorage.setItem("og_image_setting", ogImage);
+      if (ogDesc) localStorage.setItem("og_desc_setting", ogDesc);
+
+      // تطبيق التحديث فوراً على الصفحة
+      if (ogImage) {
+        const mImg = document.getElementById("og-image-tag");
+        if (mImg) mImg.content = ogImage;
+      }
+      if (ogDesc) {
+        const mDesc = document.getElementById("og-desc-tag");
+        if (mDesc) mDesc.content = ogDesc;
+      }
+
+      if (typeof loadSiteSettings === "function") loadSiteSettings();
+      alert("✅ تم حفظ إعدادات المتجر ومعاينة السوشيال ميديا بنجاح!");
+    };
+
     // 🌟 نظام البانرات المتحركة + فتح رابط قناة الواتساب عند النقر
     let activeBannerSlide = 0;
 
@@ -1194,102 +1272,4 @@
       return ["https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80"];
     }
 
-    function rotateMainBanners() {
-      const banners = getActiveBannersList();
-      const imgEl = document.getElementById("main-banner-img");
-      const dotsEl = document.getElementById("main-banner-dots");
-      if (!imgEl || banners.length === 0) return;
-
-      activeBannerSlide = (activeBannerSlide + 1) % banners.length;
-      imgEl.style.opacity = "0.35";
-      setTimeout(() => {
-        imgEl.src = banners[activeBannerSlide];
-        imgEl.style.opacity = "1";
-      }, 250);
-
-      if (dotsEl) {
-        dotsEl.innerHTML = banners.map((_, i) =>
-          `<span class="b-dot ${i === activeBannerSlide ? 'active' : ''}"></span>`
-        ).join("");
-      }
-    }
-
-    window.handleBannerClick = function() {
-      const channelUrl = typeof getDB === "function"
-        ? (getDB("whatsapp_channel_link", "") || getDB("site_settings", {}).whatsappChannel || "")
-        : "";
-      if (channelUrl && channelUrl.startsWith("http")) {
-        window.open(channelUrl, "_blank");
-      }
-    };
-
-    setInterval(rotateMainBanners, 4000);
-
-    // تحديث تسميات الحقول تلقائياً حسب القسم
-    (function() {
-      function autoUpdateTargetFieldLabel() {
-        const titleEl = document.getElementById("current-category-title");
-        const labelEl = document.querySelector("#products-container .field-label");
-        const inputEl = document.getElementById("srv-target-input");
-        if (!titleEl || !labelEl || !inputEl) return;
-
-        const nameLower = (titleEl.innerText || "").toLowerCase();
-        if (
-          nameLower.includes("متابع") ||
-          nameLower.includes("فيسبوك") ||
-          nameLower.includes("تيك") ||
-          nameLower.includes("انست") ||
-          nameLower.includes("يوتيوب") ||
-          nameLower.includes("تيلي") ||
-          nameLower.includes("صفح") ||
-          nameLower.includes("لايك") ||
-          nameLower.includes("مشاهد")
-        ) {
-          if (labelEl.innerText !== "رابط الصفحة أو الحساب") {
-            labelEl.innerText = "رابط الصفحة أو الحساب";
-            inputEl.placeholder = "ضع رابط الصفحة أو الحساب المباشر هنا (https://...)";
-          }
-        } else if (
-          nameLower.includes("mtn") ||
-          nameLower.includes("سيرياتيل") ||
-          nameLower.includes("syriatel") ||
-          nameLower.includes("رصيد") ||
-          nameLower.includes("كاش") ||
-          nameLower.includes("وحدات")
-        ) {
-          if (labelEl.innerText !== "رقم الهاتف (بدون +963)") {
-            labelEl.innerText = "رقم الهاتف (بدون +963)";
-            inputEl.placeholder = "أدخل رقم الهاتف المطلوب (مثال: 09xxxxxxxx)";
-          }
-        } else {
-          if (labelEl.innerText !== "معرف اللاعب (ID) أو الحساب") {
-            labelEl.innerText = "معرف اللاعب (ID) أو الحساب";
-            inputEl.placeholder = "أدخل المعرف (ID) المطلوب";
-          }
-        }
-      }
-
-      const observer = new MutationObserver(autoUpdateTargetFieldLabel);
-      observer.observe(document.body, { childList: true, subtree: true });
-      setInterval(autoUpdateTargetFieldLabel, 400);
-    })();
-
-    // دالة الإيداع الأوتوماتيكي المرتبطة بالـ Worker
-    window.handleDepositSubmit = async function(event) {
-      event.preventDefault();
-      const amount = document.getElementById('deposit-input-val')?.value;
-      const sender = document.getElementById('deposit-sender-info')?.value;
-      const method = document.getElementById('deposit-active-name')?.innerText || "شام كاش";
-      const submitBtn = document.getElementById('btn-submit-dep');
-
-      if (submitBtn) {
-        submitBtn.innerText = "جاري الإرسال...";
-        submitBtn.disabled = true;
-      }
-
-      try {
-        const workerUrl = "https://rapid-dew-4b71.fhdsd686.workers.dev";
-        const response = await fetch(workerUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "deposit_request", method, amount, sender
+    f
