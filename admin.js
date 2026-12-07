@@ -135,3 +135,35 @@ document.addEventListener("click", function(e) {
     searchSupplierCatalog();
   }
 });
+window.loadAdminCategories = function() {
+  const tableBody = document.getElementById("admin-categories-table");
+  if (!tableBody) return;
+
+  // الأقسام الموجودة في المتجر الرئيسي
+  const defaultCategories = [
+    { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
+    { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
+    { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
+    { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
+    { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
+    { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
+    { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
+  ];
+
+  tableBody.innerHTML = defaultCategories.map(cat => `
+    <tr>
+      <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
+      <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.type}</td>
+      <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
+        <button onclick="alert('قسم أساسي')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
+      </td>
+    </tr>
+  `).join("");
+};
+
+// استدعاء الدالة تلقائياً عند فتح قسم الأقسام في لوحة التحكم
+document.addEventListener("click", function(e) {
+  if (e.target && e.target.innerText.includes("الأقسام الحالية")) {
+    window.loadAdminCategories();
+  }
+});
