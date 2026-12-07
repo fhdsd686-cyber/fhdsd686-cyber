@@ -1,3 +1,5 @@
+// admin.js - لوحة تحكم متجر Mohannad kard
+
 window.searchSupplierCatalog = async function() {
   const container = document.getElementById("supplier-results-container");
   if (!container) return;
@@ -56,7 +58,7 @@ window.searchSupplierCatalog = async function() {
 window.importSingleProductToStore = function(encodedProd) {
   try {
     const prod = JSON.parse(decodeURIComponent(encodedProd));
-    const localProducts = getDB("products", []);
+    const localProducts = typeof getDB === "function" ? getDB("products", []) : [];
     const newProduct = {
       id: "prod_" + Date.now(),
       name: prod.name || "منتج",
@@ -65,18 +67,19 @@ window.importSingleProductToStore = function(encodedProd) {
       supplierPriceUSD: parseFloat(prod.price || prod.rate || 1)
     };
     localProducts.push(newProduct);
-    setDB("products", localProducts);
+    if (typeof setDB === "function") setDB("products", localProducts);
     alert("✅ تم إضافة المنتج للمتجر بنجاح!");
   } catch (e) {
     alert("⚠️ حدث خطأ أثناء الإضافة.");
   }
 };
 
+// تفعيل استماع الأزرار العامة في لوحة التحكم
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
   const text = (target.innerText || "").trim();
-  if (text.includes("حفظ") || text.includes("بحث")) {
+  if (text.includes("حفظ المورد") || text.includes("بحث")) {
     searchSupplierCatalog();
   }
 });
