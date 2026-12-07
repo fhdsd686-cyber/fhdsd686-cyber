@@ -1,3 +1,16 @@
+window.openAdminPanel = function() {
+  const adminWrapper = document.getElementById("admin-wrapper");
+  if (adminWrapper) {
+    adminWrapper.classList.remove("hidden");
+  }
+};
+
+window.closeAdminPanel = function() {
+  const adminWrapper = document.getElementById("admin-wrapper");
+  if (adminWrapper) {
+    adminWrapper.classList.add("hidden");
+  }
+};
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
