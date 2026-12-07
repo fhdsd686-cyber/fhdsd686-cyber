@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Mohannad kard</title>
 
-  <!-- 🌟 إعدادات معاينة الموقع على وسائل التواصل الاجتماعي (قابلة للتحديث ديناميكياً) -->
+  <!-- إعدادات معاينة الموقع على وسائل التواصل الاجتماعي (قابلة للتحديث ديناميكياً) -->
   <meta property="og:title" id="og-title-tag" content="Mohannad kard - متجر الخدمات والاتصالات" />
   <meta property="og:description" id="og-desc-tag" content="أفضل متجر لشحن الخدمات الرقمية وكروت السوشيال ميديا بأفضل الأسعار." />
   <meta property="og:image" id="og-image-tag" content="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80" />
@@ -640,7 +640,7 @@
   <!-- الحاوية الرئيسية للمتجر -->
   <main class="store-container">
     
-    <!-- 🌟 البانر الترويجي المتحرك -->
+    <!-- البانر الترويجي المتحرك -->
     <div class="banner-card" id="dynamic-banner-slider" onclick="handleBannerClick()" style="cursor: pointer; position: relative; overflow: hidden;">
       <img src="https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80" id="main-banner-img" alt="Banner" style="transition: opacity 0.4s ease-in-out;">
       <div class="banner-dots" id="main-banner-dots">
@@ -1041,7 +1041,7 @@
               <textarea id="setting-site-banner" rows="3" placeholder="رابط الصورة الأولى&#10;رابط صورة بانر قناة الواتساب"></textarea>
             </div>
 
-            <!-- 🌟 خانات تعديل صورة ووصف المعاينة (OG Tags) من لوحة التحكم مباشرة -->
+            <!-- خانات تعديل صورة ووصف المعاينة (OG Tags) من لوحة التحكم مباشرة -->
             <div style="background:#070e1a; padding:14px; border-radius:12px; border:1px solid rgba(56,189,248,0.25); margin-top:15px; margin-bottom:15px;">
               <h5 style="color:#38bdf8; margin-bottom:10px; font-size:0.9rem;"><i class="fa-solid fa-share-nodes"></i> إعدادات معاينة الرابط (واتساب وتيليجرام)</h5>
               <div class="form-group">
@@ -1168,7 +1168,7 @@
             </div>
 
             <div class="form-group" style="margin-bottom: 12px;">
-              <label style="display:block; margin-bottom:5px; color:#cbd5e1; font-size:0.85rem;">رابط الـ Webhook أو API الخاص بالبوابة:</label>
+              <label style="display:block; margin-bottom:5px; color:#cbd5e1; font-size:0.85rem;">رابط الـ Webhook أو API الخاص البوابة:</label>
               <input type="text" id="gateway-api-endpoint" placeholder="https://api.gateway.com/v1/webhook" dir="ltr" style="width:100%; background:#050b18; border:1.5px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px; color:#fff; outline:none;">
             </div>
 
@@ -1213,7 +1213,7 @@
   <script src="admin.js?v=159"></script>
 
   <script>
-    // 🌟 تعبئة حقول إعدادات المعاينة في نموذج الإدارة تلقائياً عند فتحها
+    // تعبئة حقول إعدادات المعاينة في نموذج الإدارة تلقائياً عند فتحها
     window.addEventListener("DOMContentLoaded", () => {
       setTimeout(() => {
         const ogImgInput = document.getElementById("setting-og-image");
@@ -1223,7 +1223,7 @@
       }, 1000);
     });
 
-    // 🌟 تعديل دالة حفظ الإعدادات لتشمل حفظ صورة ووصف المعاينة
+    // تعديل دالة حفظ الإعدادات لتشمل حفظ صورة ووصف المعاينة
     const originalHandleSiteSettingsUpdate = window.handleSiteSettingsUpdate;
     window.handleSiteSettingsUpdate = function(e) {
       if (typeof originalHandleSiteSettingsUpdate === "function") {
@@ -1261,7 +1261,7 @@
       alert("✅ تم حفظ إعدادات المتجر ومعاينة السوشيال ميديا بنجاح!");
     };
 
-    // 🌟 نظام البانرات المتحركة + فتح رابط قناة الواتساب عند النقر
+    // نظام البانرات المتحركة + فتح رابط قناة الواتساب عند النقر
     let activeBannerSlide = 0;
 
     function getActiveBannersList() {
@@ -1272,4 +1272,4 @@
       return ["https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80"];
     }
 
-    f
+    function rotateMainB
