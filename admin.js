@@ -1,5 +1,5 @@
 // ============================================================================
-// لوحة تحكم الإدارة الكاملة + رابط قناة الواتساب + إدارة المستخدمين (admin.js)
+// الجزء الأول: لوحة تحكم الإدارة الكاملة وإدارة المستخدمين (admin.js)
 // ============================================================================
 
 const ADMIN_SECTIONS = [
@@ -64,7 +64,10 @@ function switchAdminSection(secName) {
   if (secName === "users") renderAdminUsers();
   if (secName === "products") renderAdminProducts();
   if (secName === "add-product") populateAdminProductCategories();
-  if (secName === "import-supplier") populateSupplierCategoriesDropdown();
+  if (secName === "import-supplier") {
+    populateSupplierCategoriesDropdown();
+    applySupplierDataToFields();
+  }
   if (secName === "categories") renderAdminCategories();
   if (secName === "add-category") populateAdminParentCategories();
   if (secName === "deposit-requests") renderAdminDepositRequests();
@@ -218,7 +221,6 @@ function handleSiteSettingsUpdate(e) {
 }
 
 window.savePaymentGatewaySettings = function() {
-  const provider = document.getElementById("gateway-provider-select")?.value;
   const endpoint = document.getElementById("gateway-api-endpoint")?.value.trim();
   const token = document.getElementById("gateway-secret-token")?.value.trim();
 
@@ -227,11 +229,14 @@ window.savePaymentGatewaySettings = function() {
     return;
   }
 
-  setDB("gateway_settings", { provider, endpoint, token, active: true });
-  alert("🎉 تم حفظ إعدادات بوابة الدفع الأوتوماتيكية بنجاح وأصبحت جاهزة للربط!");
+  localStorage.setItem("supplier_api_url", endpoint);
+  localStorage.setItem("supplier_api_key", token);
+  setDB("gateway_settings", { endpoint, token, active: true });
+  
+  alert("🎉 تم حفظ بيانات المورد بنجاح، وجاري جلب المنتجات...");
+  searchSupplierCatalog();
 };
 
-// إدارة المستخدمين والتفاصيل
 function renderAdminUsers() {
   const container = document.getElementById("admin-users-list");
   if (!container) return;
@@ -404,6 +409,9 @@ window.adminDeleteUser = function(userKey) {
   alert("🗑️ تم حذف الحساب بنجاح!");
   renderAdminUsers();
 };
+// ============================================================================
+// الجزء الثاني: الأقسام، طلبات الإيداع، وجلب منتجات المورد (admin.js)
+// ============================================================================
 
 function populateAdminProductCategories() {
   const sel = document.getElementById("prod-category-select");
@@ -445,7 +453,6 @@ function populateAdminParentCategories() {
   sel.innerHTML = `<option value="">قسم رئيسي</option>` + categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
 }
 
-// دالة عرض الأقسام الحالية مع زر الحذف الفعال
 function renderAdminCategories() {
   const tbody = document.getElementById("admin-categories-table");
   if (!tbody) return;
@@ -469,7 +476,6 @@ function renderAdminCategories() {
   `).join("");
 }
 
-// دالة تنفيذ الحذف الفوري للقسم وتحديث الجدول
 window.adminDeleteCategoryDirect = function(catId) {
   if (confirm("⚠️ هل أنت متأكد من حذف هذا القسم نهائياً من المتجر؟")) {
     let cats = getDB("categories", []);
@@ -480,7 +486,6 @@ window.adminDeleteCategoryDirect = function(catId) {
   }
 };
 
-// طلبات الإيداع مع الحذف التلقائي بعد 48 ساعة
 function renderAdminDepositRequests() {
   const container = document.getElementById("deposit-requests-container");
   if (!container) return;
@@ -501,7 +506,7 @@ function renderAdminDepositRequests() {
   }
 
   if (!requests.length) {
-    container.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:20px;">لا توجد طلبات إيداع حديثة (تم حذف الطلبات الأقدم من 48 ساعة تلقائياً).</p>`;
+    container.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:20px;">لا توجد طلبات إيداع حديثة.</p>`;
     return;
   }
 
@@ -593,8 +598,129 @@ function populateSupplierCategoriesDropdown() {
   selectEl.innerHTML = categories.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join("");
 }
 
-function searchSupplierCatalog() {
+function applySupplierDataToFields() {
+  const urlInput = document.getElementById("gateway-api-endpoint");
+  const tokenInput = document.getElementById("gateway-secret-token");
+
+  const savedUrl = localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products";
+  const savedToken = localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427";
+
+  if (urlInput) {
+    urlInput.value = savedUrl;
+    urlInput.oninput = () => localStorage.setItem("supplier_api_url", urlInput.value.trim());
+  }
+
+  if (tokenInput) {
+    tokenInput.value = savedToken;
+    tokenInput.oninput = () => localStorage.setItem("supplier_api_key", tokenInput.value.trim());
+  }
+}
+
+window.searchSupplierCatalog = async function() {
   const container = document.getElementById("supplier-results-container");
   if (!container) return;
-  container.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:10px;">جاهز لجلب المنتجات...</div>`;
-}
+
+  const urlInput = document.getElementById("gateway-api-endpoint");
+  const tokenInput = document.getElementById("gateway-secret-token");
+  const searchInput = document.querySelector("input[placeholder*='اسم التطبيق']") || document.querySelector("input[type='text']");
+
+  const apiUrl = (urlInput && urlInput.value.trim()) ? urlInput.value.trim() : (localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products");
+  const apiToken = (tokenInput && tokenInput.value.trim()) ? tokenInput.value.trim() : (localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427");
+  const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
+
+  localStorage.setItem("supplier_api_url", apiUrl);
+  localStorage.setItem("supplier_api_key", apiToken);
+
+  container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري الاتصال بمورد شمس وجلب المنتجات...</div>`;
+
+  try {
+    const response = await fetch(apiUrl, {
+      method: "GET",
+      headers: {
+        "Authorization": "Bearer " + apiToken,
+        "Accept": "application/json",
+        "Content-Type": "application/json"
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error("فشل الاتصال بخادم المورد (رمز الخطأ: " + response.status + ")");
+    }
+
+    const data = await response.json();
+    let products = Array.isArray(data) ? data : (data.products || data.data || []);
+
+    if (keyword) {
+      products = products.filter(p => (p.name || "").toLowerCase().includes(keyword));
+    }
+
+    if (!products.length) {
+      container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">⚠️ لم يتم العثور على منتجات مطابقة.</div>`;
+      return;
+    }
+
+    container.innerHTML = products.map(prod => `
+      <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-weight:bold; color:#fff; margin-bottom:4px;">${prod.name || "منتج بدون اسم"}</div>
+          <div style="font-size:0.8rem; color:#38bdf8;">السعر: $${prod.price || prod.rate || "0.00"}</div>
+        </div>
+        <button type="button" onclick="importSingleProductToStore('${encodeURIComponent(JSON.stringify(prod))}')" style="background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">
+          إضافة للمتجر
+        </button>
+      </div>
+    `).join("");
+
+  } catch (err) {
+    console.error(err);
+    container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">❌ حدث خطأ أثناء الجلب: تحقق من الرابط والتوكن أو قيود المتصفح (CORS).</div>`;
+  }
+};
+
+window.importSingleProductToStore = function(encodedProd) {
+  try {
+    const prod = JSON.parse(decodeURIComponent(encodedProd));
+    const targetCategorySelect = document.getElementById("supplier-target-category");
+    const categoryId = targetCategorySelect ? targetCategorySelect.value : "1";
+
+    const localProducts = getDB("products", []);
+    const newProduct = {
+      id: "prod_" + Date.now() + "_" + Math.floor(Math.random()*1000),
+      name: prod.name || "منتج مستورد",
+      categoryId: categoryId,
+      priceUSD: parseFloat(prod.price || prod.rate || 1),
+      supplierPriceUSD: parseFloat(prod.price || prod.rate || 1),
+      description: prod.description || "من مورد شمس"
+    };
+
+    localProducts.push(newProduct);
+    setDB("products", localProducts);
+    alert("✅ تم استيراد المنتج بنجاح إلى متجرك!");
+  } catch (e) {
+    console.error(e);
+    alert("⚠️ حدث خطأ أثناء إضافة المنتج.");
+  }
+};
+
+document.addEventListener("click", function(e) {
+  const target = e.target;
+  if (!target) return;
+  const text = (target.innerText || "").trim();
+
+  if (text.includes("حفظ المورد") || text.includes("جلب المنتجات") || target.closest("[onclick*='savePaymentGateway']")) {
+    const urlInput = document.getElementById("gateway-api-endpoint");
+    const tokenInput = document.getElementById("gateway-secret-token");
+    if (urlInput && urlInput.value) localStorage.setItem("supplier_api_url", urlInput.value.trim());
+    if (tokenInput && tokenInput.value) localStorage.setItem("supplier_api_key", tokenInput.value.trim());
+    searchSupplierCatalog();
+  }
+
+  if (text === "بحث" || target.closest("[onclick*='searchSupplier']")) {
+    searchSupplierCatalog();
+  }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(applySupplierDataToFields, 800);
+  setInterval(applySupplierDataToFields, 1500);
+});
