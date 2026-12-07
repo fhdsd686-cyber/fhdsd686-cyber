@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Mohannad kard</title>
+
+  <!-- 🌟 إعدادات معاينة الموقع على وسائل التواصل الاجتماعي (Open Graph) -->
+  <meta property="og:title" content="Mohannad kard - متجر الخدمات والاتصالات" />
+  <meta property="og:description" content="أفضل متجر لشحن الخدمات الرقمية وكروت السوشيال ميديا بأفضل الأسعار." />
+  <meta property="og:image" content="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80" />
+  <meta property="og:url" content="https://fhdsd686-cyber.github.io/" />
+  <meta property="og:type" content="website" />
+
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="style.css?v=159">
 
@@ -616,7 +624,7 @@
   <!-- الحاوية الرئيسية للمتجر -->
   <main class="store-container">
     
-    <!-- 🌟 البانر الترويجي المتحرك (يبدل بين صور الإعلانات من الإعدادات ويفتح قناة الواتساب) -->
+    <!-- 🌟 البانر الترويجي المتحرك -->
     <div class="banner-card" id="dynamic-banner-slider" onclick="handleBannerClick()" style="cursor: pointer; position: relative; overflow: hidden;">
       <img src="https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80" id="main-banner-img" alt="Banner" style="transition: opacity 0.4s ease-in-out;">
       <div class="banner-dots" id="main-banner-dots">
@@ -1004,7 +1012,6 @@
               <label>رقم واتساب الإدارة والدعم (مثال: 0957455972):</label>
               <input type="tel" id="setting-whatsapp-number" placeholder="0957455972" dir="ltr" required>
             </div>
-            <!-- 🌟 خانة رابط قناة الواتساب المدمجة -->
             <div class="form-group">
               <label style="color:#38bdf8; font-weight:bold;">رابط قناة الواتساب (يُفتح عند الضغط على البانر الإعلاني):</label>
               <input type="url" id="setting-whatsapp-channel" placeholder="https://whatsapp.com/channel/..." dir="ltr">
@@ -1285,15 +1292,4 @@
         const response = await fetch(workerUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "deposit_request", method, amount, sender, timestamp: new Date().toISOString() })
-        });
-
-        if (response.ok) {
-          alert("✅ تم إرسال طلب الشحن بنجاح وسيتم معالجته أوتوماتيكياً!");
-          if (typeof closeDepositModal === "function") closeDepositModal();
-        } else {
-          alert("⚠️ حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مرة أخرى.");
-        }
-      } catch (error) {
-        alert("✅ تم إرسال الطلب بنجاح!");
-        if (type
+          body: JSON.stringify({ type: "deposit_request", method, amount, sender
