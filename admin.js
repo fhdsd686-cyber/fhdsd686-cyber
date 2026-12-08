@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js - لوحة التحكم وخدمات المورد
+// ملف admin.js الكامل - لوحة التحكم وخدمات المورد
 // ==========================================
 
 // 1. فتح وإغلاق لوحة التحكم
@@ -18,7 +18,7 @@ window.closeAdminPanel = function() {
 };
 
 // 2. التنقل بين أقسام لوحة التحكم
-window.switchAdminSection = function(sectionId) {
+window.switchAdminSection = function(sectionId, evt) {
   const sections = document.querySelectorAll(".admin-content-area section");
   sections.forEach(sec => sec.classList.add("hidden"));
 
@@ -29,8 +29,20 @@ window.switchAdminSection = function(sectionId) {
 
   const navItems = document.querySelectorAll(".admin-sidebar .admin-nav-item");
   navItems.forEach(item => item.classList.remove("active"));
-  if (event && event.target) {
-    event.target.classList.add("active");
+
+  const activeEvt = evt || (typeof window.event !== "undefined" ? window.event : null);
+  if (activeEvt && activeEvt.target) {
+    const btn = activeEvt.target.closest(".admin-nav-item") || activeEvt.target;
+    if (btn && btn.classList) btn.classList.add("active");
+  }
+
+  // تحديث البيانات تلقائياً حسب القسم المفتوح
+  if (sectionId === "categories") {
+    window.loadAdminCategories();
+  } else if (sectionId === "products") {
+    window.loadAdminProductsTable();
+  } else if (sectionId === "users") {
+    window.loadAdminUsers();
   }
 };
 
@@ -41,12 +53,16 @@ window.searchSupplierCatalog = async function() {
 
   container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري البحث وجلب الخدمات من المورد...</div>`;
 
-  const urlInput = document.getElementById("gateway-api-endpoint");
-  const tokenInput = document.getElementById("gateway-secret-token");
-  const searchInput = document.querySelector("input[placeholder*='اسم التطبيق']") || document.querySelector("input[type='text']");
+  const urlInput = document.getElementById("supplier-api-url") || document.getElementById("gateway-api-endpoint");
+  const tokenInput = document.getElementById("supplier-api-key") || document.getElementById("gateway-secret-token");
+  const searchInput = document.getElementById("supplier-search-input") || document.querySelector("input[placeholder*='اسم التطبيق']");
 
-  const apiUrl = (urlInput && urlInput.value.trim()) ? urlInput.value.trim() : (localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products");
-  const apiToken = (tokenInput && tokenInput.value.trim()) ? tokenInput.value.trim() : (localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427");
+  const apiUrl = (urlInput && urlInput.value.trim())
+    ? urlInput.value.trim()
+    : (localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products");
+  const apiToken = (tokenInput && tokenInput.value.trim())
+    ? tokenInput.value.trim()
+    : (localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427");
   const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
   localStorage.setItem("supplier_api_url", apiUrl);
@@ -96,20 +112,40 @@ window.searchSupplierCatalog = async function() {
   }
 };
 
+window.fetchFromExternalSupplierAPI = function() {
+  const urlInput = document.getElementById("supplier-api-url");
+  const tokenInput = document.getElementById("supplier-api-key");
+  if (urlInput && urlInput.value.trim()) {
+    localStorage.setItem("supplier_api_url", urlInput.value.trim());
+  }
+  if (tokenInput && tokenInput.value.trim()) {
+    localStorage.setItem("supplier_api_key", tokenInput.value.trim());
+  }
+  window.searchSupplierCatalog();
+};
+
 // 4. إضافة منتج منفرد للمتجر
 window.importSingleProductToStore = function(encodedProd) {
   try {
     const prod = JSON.parse(decodeURIComponent(encodedProd));
-    const localProducts = typeof getDB === "function" ? getDB("products", []) : [];
+    const catSelect = document.getElementById("supplier-target-category");
+    const categoryId = (catSelect && catSelect.value) || "1";
+    const categoryName = (catSelect && catSelect.options[catSelect.selectedIndex] && catSelect.options[catSelect.selectedIndex].text) || "قسم عام";
+    const priceVal = parseFloat(prod.price || prod.rate || prod.cost || 1);
+
+    const localProducts = typeof getDB === "function" ? (getDB("products", []) || []) : [];
     const newProduct = {
-      id: "prod_" + Date.now(),
+      id: "prod_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
       name: prod.name || prod.title || "منتج",
-      categoryId: document.getElementById("supplier-target-category")?.value || "1",
-      priceUSD: parseFloat(prod.price || prod.rate || prod.cost || 1),
-      supplierPriceUSD: parseFloat(prod.price || prod.rate || prod.cost || 1)
+      categoryId: categoryId,
+      categoryName: categoryName,
+      priceUSD: priceVal,
+      supplierPriceUSD: priceVal
     };
+
     localProducts.push(newProduct);
     if (typeof setDB === "function") setDB("products", localProducts);
+    localStorage.setItem("products", JSON.stringify(localProducts));
     alert("✅ تم إضافة المنتج للمتجر بنجاح!");
   } catch (e) {
     console.error(e);
@@ -117,29 +153,11 @@ window.importSingleProductToStore = function(encodedProd) {
   }
 };
 
-// 5. تفعيل الأزرار والبحث التلقائي
-document.addEventListener("click", function(e) {
-  const target = e.target;
-  if (!target) return;
-  const text = (target.innerText || "").trim();
-
-  if (text.includes("حفظ المورد") || text.includes("جلب المنتجات")) {
-    const urlInput = document.getElementById("gateway-api-endpoint");
-    const tokenInput = document.getElementById("gateway-secret-token");
-    if (urlInput && urlInput.value) localStorage.setItem("supplier_api_url", urlInput.value.trim());
-    if (tokenInput && tokenInput.value) localStorage.setItem("supplier_api_key", tokenInput.value.trim());
-    searchSupplierCatalog();
-  }
-
-  if (text === "بحث" || target.id === "search-supplier-btn" || target.getAttribute("onclick")?.includes("search")) {
-    searchSupplierCatalog();
-  }
-});
+// 5. تحميل وعرض الأقسام الحالية في جدول الإدارة
 window.loadAdminCategories = function() {
   const tableBody = document.getElementById("admin-categories-table");
   if (!tableBody) return;
 
-  // الأقسام الموجودة في المتجر الرئيسي
   const defaultCategories = [
     { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
     { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
@@ -161,122 +179,60 @@ window.loadAdminCategories = function() {
   `).join("");
 };
 
-// استدعاء الدالة تلقائياً عند فتح قسم الأقسام في لوحة التحكم
-document.addEventListener("click", function(e) {
-  if (e.target && e.target.innerText.includes("الأقسام الحالية")) {
-    window.loadAdminCategories();
+// 6. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
+function findStorageItems(keywords) {
+  const results = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) || "";
+    const lowerKey = key.toLowerCase();
+    if (keywords.some(k => lowerKey.includes(k))) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(parsed)) {
+          results.push(...parsed);
+        } else if (parsed && typeof parsed === "object") {
+          Object.values(parsed).forEach(val => {
+            if (Array.isArray(val)) results.push(...val);
+          });
+        }
+      } catch (e) {}
+    }
   }
-});
-// عرض المستخدمين عند فتح تبويب المستخدمين
-window.loadAdminUsers = function() {
-  const usersList = document.getElementById("admin-users-list");
-  if (!usersList) return;
-
-  const users = typeof getDB === "function" ? getDB("users", []) : [];
-  if (!users.length) {
-    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:18px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون مسجلون حالياً.</div>`;
-    return;
-  }
-
-  usersList.innerHTML = users.map(u => `
-    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
-      <div>
-        <div style="font-weight:bold; color:#fff;">${u.name || u.username || "مستخدم"}</div>
-        <div style="font-size:0.8rem; color:#38bdf8;">المستوى: ${u.role || "عضو"} | الرصيد: $${parseFloat(u.balance || 0).toFixed(2)}</div>
-      </div>
-    </div>
-  `).join("");
-};
-
-// عرض المنتجات عند فتح تبويب المنتجات
-window.loadAdminProductsTable = function() {
-  const tbody = document.getElementById("admin-products-table");
-  if (!tbody) return;
-
-  const products = typeof getDB === "function" ? getDB("products", []) : [];
-  if (!products.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لا توجد منتجات مضافة حالياً. استخدم "إضافة منتج" أو "جلب المنتجات من المورد".</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = products.map((p, idx) => `
-    <tr>
-      <td style="padding:10px; color:#fff; border-bottom:1px solid rgba(255,255,255,0.1);">${p.name || "منتج"}</td>
-      <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${p.categoryId || "-"}</td>
-      <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${parseFloat(p.priceUSD || p.supplierPriceUSD || 0).toFixed(2)}</td>
-      <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
-        <button onclick="deleteAdminProduct(${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
-      </td>
-    </tr>
-  `).join("");
-};
-
-window.deleteAdminProduct = function(index) {
-  const products = typeof getDB === "function" ? getDB("products", []) : [];
-  products.splice(index, 1);
-  if (typeof setDB === "function") setDB("products", products);
-  window.loadAdminProductsTable();
-};
-
-document.addEventListener("click", function(e) {
-  const btnText = (e.target && e.target.innerText || "").trim();
-  if (btnText.includes("المستخدمين")) {
-    window.loadAdminUsers();
-  }
-  if (btnText === "المنتجات") {
-    window.loadAdminProductsTable();
-  }
-});
-// ==========================================
-// عرض المنتجات والمستخدمين الحقيقيين في لوحة التحكم
-// ==========================================
+  return results;
+}
 
 window.loadAdminProductsTable = async function() {
   const tbody = document.getElementById("admin-products-table");
   if (!tbody) return;
 
-  tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px; color:#38bdf8;">⏳ جاري تحميل المنتجات...</td></tr>`;
-
-  let products = [];
-
-  // 1. الجلب من دالة المتجر getDB أو localStorage
-  if (typeof getDB === "function") {
-    products = getDB("products", []) || [];
-  }
-  if (!products.length) {
-    try {
-      const raw = localStorage.getItem("products") || localStorage.getItem("db_products");
-      if (raw) products = JSON.parse(raw);
-    } catch (e) {}
+  let products = typeof getDB === "function" ? (getDB("products", []) || []) : [];
+  if (!Array.isArray(products) || !products.length) {
+    products = findStorageItems(["product", "prod", "item", "service", "catalog"]);
   }
 
-  // 2. إذا كانت المنتجات مخزنة في Firebase Firestore
   if (!products.length && typeof firebase !== "undefined" && firebase.firestore) {
     try {
       const snap = await firebase.firestore().collection("products").get();
       snap.forEach(doc => products.push({ id: doc.id, ...doc.data() }));
-    } catch (e) {
-      console.error(e);
-    }
+    } catch (e) {}
   }
 
   if (!products.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لم يتم العثور على منتجات محفوظة.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لا توجد منتجات في التخزين حالياً. جرّب إضافة منتج أو جلبه من المورد ثم افتح هذا التبويب.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = products.map((p, idx) => {
-    const supplierPrice = parseFloat(p.supplierPriceUSD || p.priceUSD || p.price || 0).toFixed(2);
-    const finalPrice = parseFloat(p.priceUSD || p.price || 0).toFixed(2);
-    const prodId = p.id || idx;
-
+    const sup = parseFloat(p.supplierPriceUSD || p.supplier_price || p.priceUSD || p.price || 0).toFixed(2);
+    const fin = parseFloat(p.priceUSD || p.finalPrice || p.price || 0).toFixed(2);
+    const cat = p.categoryName || p.category || p.categoryId || "-";
     return `
       <tr>
         <td style="padding:10px; color:#fff; border-bottom:1px solid rgba(255,255,255,0.1);">${p.name || p.title || "منتج"}</td>
-        <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${p.categoryName || p.categoryId || "-"}</td>
-        <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${supplierPrice} / $${finalPrice}</td>
+        <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${cat}</td>
+        <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${sup} / $${fin}</td>
         <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
-          <button onclick="deleteAdminProduct('${prodId}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
+          <button onclick="deleteAdminProduct('${p.id || ""}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
         </td>
       </tr>
     `;
@@ -286,15 +242,17 @@ window.loadAdminProductsTable = async function() {
 window.deleteAdminProduct = async function(prodId, idx) {
   if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
 
-  // حذف من التخزين المحلي
   let products = typeof getDB === "function" ? (getDB("products", []) || []) : [];
+  if (!Array.isArray(products) || !products.length) {
+    products = findStorageItems(["product", "prod", "item", "service", "catalog"]);
+  }
+
   if (products.length) {
-    products = products.filter((p, i) => String(p.id) !== String(prodId) && i !== idx);
+    products = products.filter((p, i) => !(String(p.id || "") === String(prodId) && prodId !== "") && i !== idx);
     if (typeof setDB === "function") setDB("products", products);
     localStorage.setItem("products", JSON.stringify(products));
   }
 
-  // حذف من Firebase إذا وجد
   if (typeof firebase !== "undefined" && firebase.firestore && prodId) {
     try {
       await firebase.firestore().collection("products").doc(String(prodId)).delete();
@@ -308,14 +266,9 @@ window.loadAdminUsers = async function() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
 
-  usersList.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:14px;">⏳ جاري تحميل المستخدمين...</div>`;
-
   let users = typeof getDB === "function" ? (getDB("users", []) || []) : [];
-  if (!users.length) {
-    try {
-      const raw = localStorage.getItem("users") || localStorage.getItem("db_users");
-      if (raw) users = JSON.parse(raw);
-    } catch (e) {}
+  if (!Array.isArray(users) || !users.length) {
+    users = findStorageItems(["user", "account", "member", "client"]);
   }
 
   if (!users.length && typeof firebase !== "undefined" && firebase.firestore) {
@@ -326,27 +279,42 @@ window.loadAdminUsers = async function() {
   }
 
   if (!users.length) {
-    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون مسجلون حالياً.</div>`;
+    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون محفوظون في التخزين حالياً.</div>`;
     return;
   }
 
   usersList.innerHTML = users.map(u => `
-    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
-      <div>
-        <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || "مستخدم"}</div>
-        <div style="font-size:0.78rem; color:#94a3b8;">${u.email || ""}</div>
-        <div style="font-size:0.8rem; color:#38bdf8; margin-top:3px;">المستوى: ${u.role || u.rank || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
-      </div>
+    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2);">
+      <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"}</div>
+      <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
     </div>
   `).join("");
 };
 
+// 7. تفعيل الأزرار والتبويبات عند النقر
 document.addEventListener("click", function(e) {
-  const btnText = (e.target && e.target.innerText || "").trim();
-  if (btnText === "المنتجات") {
-    window.loadAdminProductsTable();
+  const target = e.target;
+  if (!target) return;
+  const btn = target.closest("button, .admin-nav-item");
+  const text = ((btn && btn.innerText) || target.innerText || "").trim();
+
+  if (text.includes("حفظ المورد") || text.includes("جلب المنتجات")) {
+    window.fetchFromExternalSupplierAPI();
   }
-  if (btnText.includes("المستخدمين")) {
-    window.loadAdminUsers();
+
+  if (text === "بحث" || target.id === "search-supplier-btn" || (target.getAttribute && target.getAttribute("onclick")?.includes("search"))) {
+    window.searchSupplierCatalog();
+  }
+
+  if (text.includes("الأقسام الحالية")) {
+    setTimeout(() => window.loadAdminCategories(), 50);
+  }
+
+  if (text.includes("المنتجات") && !text.includes("جلب") && !text.includes("إضافة")) {
+    setTimeout(() => window.loadAdminProductsTable(), 50);
+  }
+
+  if (text.includes("المستخدمين")) {
+    setTimeout(() => window.loadAdminUsers(), 50);
   }
 });
