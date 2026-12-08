@@ -381,3 +381,162 @@ if (usersObserverTarget && typeof MutationObserver !== "undefined") {
 }
 
 setInterval(injectViewAccountButtons, 500);
+// ==========================================
+// نافذة عرض الحساب وتعديل الرصيد للمستخدمين
+// ==========================================
+
+window.openUserBalanceModal = function(userIndex) {
+  const users = window._loadedAdminUsers || [];
+  const u = users[userIndex];
+  if (!u) return;
+
+  const oldModal = document.getElementById("admin-user-balance-modal");
+  if (oldModal) oldModal.remove();
+
+  const currentBal = parseFloat(u.balance ?? u.balanceUSD ?? 0);
+  const displayName = u.name || u.fullname || u.username || u.email || "مستخدم";
+  const displayRank = u.role || u.rank || u.vip || "عضو";
+  const displayEmail = u.email || u.username || u.id || "غير متوفر";
+  const displayPhone = u.whatsapp || u.phone || "غير مضاف";
+
+  const modal = document.createElement("div");
+  modal.id = "admin-user-balance-modal";
+  modal.style.cssText = `
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    background: rgba(3, 7, 18, 0.85); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100000; padding: 16px;
+  `;
+
+  modal.innerHTML = `
+    <div style="width:100%; max-width:360px; background:#0b1329; border:1.5px solid rgba(56,189,248,0.35); border-radius:20px; padding:20px; color:#fff; text-align:right; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h4 style="margin:0; font-size:1.05rem; color:#38bdf8;"><i class="fa-solid fa-user-gear"></i> تفاصيل وتعديل رصيد الحساب</h4>
+        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#ef4444; color:#fff; border:none; width:28px; height:28px; border-radius:50%; cursor:pointer; font-weight:bold;">✕</button>
+      </div>
+
+      <div style="background:#070e1a; padding:12px; border-radius:12px; font-size:0.84rem; line-height:1.8; margin-bottom:14px; border:1px solid rgba(255,255,255,0.08);">
+        <div><strong>الاسم:</strong> ${displayName}</div>
+        <div><strong>المعرف / البريد:</strong> ${displayEmail}</div>
+        <div><strong>المستوى:</strong> ${displayRank}</div>
+        <div><strong>واتساب:</strong> ${displayPhone}</div>
+        <div><strong>الرصيد الحالي:</strong> <span id="modal-current-balance" style="color:#10b981; font-weight:bold;">$${currentBal.toFixed(2)}</span></div>
+      </div>
+
+      <label style="display:block; font-size:0.82rem; font-weight:bold; margin-bottom:6px; color:#cbd5e1;">الرصيد الجديد بالدولار ($):</label>
+      <input type="number" step="any" id="new-user-balance-input" value="${currentBal.toFixed(2)}" style="width:100%; background:#050b18; border:1.5px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px 12px; color:#fff; font-size:0.95rem; outline:none; box-sizing:border-box; margin-bottom:12px;">
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">
+          <i class="fa-solid fa-check"></i> حفظ الرصيد
+        </button>
+        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#1e293b; color:#e2e8f0; border:none; padding:11px 14px; border-radius:12px; font-weight:bold; cursor:pointer;">
+          إلغاء
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+};
+
+window.saveUpdatedUserBalance = async function(userIndex) {
+  const inputEl = document.getElementById("new-user-balance-input");
+  if (!inputEl) return;
+
+  const newBalance = parseFloat(inputEl.value);
+  if (isNaN(newBalance) || newBalance < 0) {
+    alert("⚠️ يرجى إدخال مبلغ صحيح.");
+    return;
+  }
+
+  const users = window._loadedAdminUsers || [];
+  const targetUser = users[userIndex];
+  if (!targetUser) return;
+
+  targetUser.balance = newBalance;
+  targetUser.balanceUSD = newBalance;
+
+  // تحديث في getDB و localStorage إن وُجد
+  if (typeof getDB === "function" && typeof setDB === "function") {
+    const dbUsers = getDB("users", []);
+    if (Array.isArray(dbUsers) && dbUsers.length) {
+      const matchIdx = dbUsers.findIndex(item =>
+        (targetUser.id && item.id === targetUser.id) ||
+        (targetUser.email && item.email === targetUser.email) ||
+        (targetUser.username && item.username === targetUser.username) ||
+        (targetUser.name && item.name === targetUser.name)
+      );
+      if (matchIdx !== -1) {
+        dbUsers[matchIdx].balance = newBalance;
+        dbUsers[matchIdx].balanceUSD = newBalance;
+        setDB("users", dbUsers);
+      }
+    }
+  }
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) || "";
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.includes("user") || lowerKey.includes("account") || lowerKey.includes("member") || lowerKey.includes("client")) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(parsed)) {
+          let changed = false;
+          parsed.forEach(item => {
+            if (
+              (targetUser.id && item.id === targetUser.id) ||
+              (targetUser.email && item.email === targetUser.email) ||
+              (targetUser.username && item.username === targetUser.username) ||
+              (targetUser.name && item.name === targetUser.name)
+            ) {
+              item.balance = newBalance;
+              item.balanceUSD = newBalance;
+              changed = true;
+            }
+          });
+          if (changed) localStorage.setItem(key, JSON.stringify(parsed));
+        }
+      } catch (e) {}
+    }
+  }
+
+  // تحديث في Firebase Firestore إن وُجد
+  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
+    try {
+      await firebase.firestore().collection("users").doc(String(targetUser.id)).update({
+        balance: newBalance,
+        balanceUSD: newBalance
+      });
+    } catch (e) {}
+  }
+
+  const modalEl = document.getElementById("admin-user-balance-modal");
+  if (modalEl) modalEl.remove();
+
+  alert(`✅ تم تحديث رصيد الحساب إلى $${newBalance.toFixed(2)}`);
+  if (typeof window.loadAdminUsers === "function") {
+    window.loadAdminUsers();
+  }
+};
+
+// ربط أزرار "عرض الحساب" لفتح نافذة تعديل الرصيد مباشرة
+function bindUserModalButtons() {
+  const usersList = document.getElementById("admin-users-list");
+  if (!usersList) return;
+
+  const cards = usersList.children;
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (!card) continue;
+    const btns = card.querySelectorAll(".view-acc-btn");
+    btns.forEach(btn => {
+      btn.onclick = function(e) {
+        e.stopPropagation();
+        window.openUserBalanceModal(i);
+      };
+    });
+  }
+}
+
+setInterval(bindUserModalButtons, 500);
