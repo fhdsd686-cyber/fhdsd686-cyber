@@ -36,7 +36,6 @@ window.switchAdminSection = function(sectionId, evt) {
     if (btn && btn.classList) btn.classList.add("active");
   }
 
-  // تحديث البيانات تلقائياً حسب القسم المفتوح
   if (sectionId === "categories") {
     window.loadAdminCategories();
   } else if (sectionId === "products") {
@@ -291,100 +290,14 @@ window.loadAdminUsers = async function() {
         <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"}</div>
         <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
       </div>
-      <button type="button" onclick="viewAdminUserAccount(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
+      <button type="button" class="view-acc-btn" onclick="openUserBalanceModal(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
         عرض الحساب
       </button>
     </div>
   `).join("");
 };
 
-window.viewAdminUserAccount = function(index) {
-  const users = window._loadedAdminUsers || [];
-  const u = users[index];
-  if (!u) return;
-
-  const info = [
-    `👤 الاسم: ${u.name || u.fullname || u.username || "غير محدد"}`,
-    `📧 البريد / المعرف: ${u.email || u.username || u.id || "غير متوفر"}`,
-    `👑 المستوى: ${u.role || u.rank || u.vip || "عضو"}`,
-    `💰 الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}`,
-    `📱 واتساب: ${u.whatsapp || u.phone || "غير مضاف"}`
-  ].join("\n");
-
-  alert(info);
-};
-
-// 7. تفعيل الأزرار والتبويبات عند النقر
-document.addEventListener("click", function(e) {
-  const target = e.target;
-  if (!target) return;
-  const btn = target.closest("button, .admin-nav-item");
-  const text = ((btn && btn.innerText) || target.innerText || "").trim();
-
-  if (text.includes("حفظ المورد") || text.includes("جلب المنتجات")) {
-    window.fetchFromExternalSupplierAPI();
-  }
-
-  if (text === "بحث" || target.id === "search-supplier-btn" || (target.getAttribute && target.getAttribute("onclick")?.includes("search"))) {
-    window.searchSupplierCatalog();
-  }
-
-  if (text.includes("الأقسام الحالية")) {
-    setTimeout(() => window.loadAdminCategories(), 50);
-  }
-
-  if (text.includes("المنتجات") && !text.includes("جلب") && !text.includes("إضافة")) {
-    setTimeout(() => window.loadAdminProductsTable(), 50);
-  }
-
-  if (text.includes("المستخدمين")) {
-    setTimeout(() => window.loadAdminUsers(), 50);
-  }
-});
-// ==========================================
-// ضمان ظهور زر "عرض الحساب" لكل مستخدم
-// ==========================================
-
-function injectViewAccountButtons() {
-  const usersList = document.getElementById("admin-users-list");
-  if (!usersList) return;
-
-  const cards = usersList.children;
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i];
-    if (!card || card.querySelector(".view-acc-btn")) continue;
-
-    card.style.display = "flex";
-    card.style.justifyContent = "space-between";
-    card.style.alignItems = "center";
-    card.style.gap = "10px";
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "view-acc-btn";
-    btn.innerText = "عرض الحساب";
-    btn.style.cssText = "background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;";
-
-    btn.onclick = function() {
-      const text = (card.innerText || "").replace("عرض الحساب", "").trim();
-      alert("📋 تفاصيل الحساب:\n\n" + text);
-    };
-
-    card.appendChild(btn);
-  }
-}
-
-const usersObserverTarget = document.getElementById("admin-users-list");
-if (usersObserverTarget && typeof MutationObserver !== "undefined") {
-  const observer = new MutationObserver(() => injectViewAccountButtons());
-  observer.observe(usersObserverTarget, { childList: true, subtree: true });
-}
-
-setInterval(injectViewAccountButtons, 500);
-// ==========================================
-// نافذة عرض الحساب وتعديل الرصيد للمستخدمين
-// ==========================================
-
+// 7. نافذة عرض الحساب وتعديل الرصيد
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -420,7 +333,7 @@ window.openUserBalanceModal = function(userIndex) {
         <div><strong>المعرف / البريد:</strong> ${displayEmail}</div>
         <div><strong>المستوى:</strong> ${displayRank}</div>
         <div><strong>واتساب:</strong> ${displayPhone}</div>
-        <div><strong>الرصيد الحالي:</strong> <span id="modal-current-balance" style="color:#10b981; font-weight:bold;">$${currentBal.toFixed(2)}</span></div>
+        <div><strong>الرصيد الحالي:</strong> <span style="color:#10b981; font-weight:bold;">$${currentBal.toFixed(2)}</span></div>
       </div>
 
       <label style="display:block; font-size:0.82rem; font-weight:bold; margin-bottom:6px; color:#cbd5e1;">الرصيد الجديد بالدولار ($):</label>
@@ -457,7 +370,6 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   targetUser.balance = newBalance;
   targetUser.balanceUSD = newBalance;
 
-  // تحديث في getDB و localStorage إن وُجد
   if (typeof getDB === "function" && typeof setDB === "function") {
     const dbUsers = getDB("users", []);
     if (Array.isArray(dbUsers) && dbUsers.length) {
@@ -501,7 +413,6 @@ window.saveUpdatedUserBalance = async function(userIndex) {
     }
   }
 
-  // تحديث في Firebase Firestore إن وُجد
   if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
     try {
       await firebase.firestore().collection("users").doc(String(targetUser.id)).update({
@@ -520,8 +431,8 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   }
 };
 
-// ربط أزرار "عرض الحساب" لفتح نافذة تعديل الرصيد مباشرة
-function bindUserModalButtons() {
+// 8. منع تكرار أزرار "عرض الحساب" وربطها بنافذة تعديل الرصيد
+function syncViewAccountButtons() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
 
@@ -529,14 +440,70 @@ function bindUserModalButtons() {
   for (let i = 0; i < cards.length; i++) {
     const card = cards[i];
     if (!card) continue;
-    const btns = card.querySelectorAll(".view-acc-btn");
-    btns.forEach(btn => {
-      btn.onclick = function(e) {
+
+    const existingBtns = card.querySelectorAll(".view-acc-btn");
+    if (existingBtns.length > 1) {
+      for (let b = 1; b < existingBtns.length; b++) {
+        existingBtns[b].remove();
+      }
+    }
+
+    if (existingBtns.length === 0) {
+      card.style.display = "flex";
+      card.style.justifyContent = "space-between";
+      card.style.alignItems = "center";
+      card.style.gap = "10px";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "view-acc-btn";
+      btn.innerText = "عرض الحساب";
+      btn.style.cssText = "background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;";
+      card.appendChild(btn);
+    }
+
+    const activeBtn = card.querySelector(".view-acc-btn");
+    if (activeBtn) {
+      activeBtn.onclick = function(e) {
         e.stopPropagation();
         window.openUserBalanceModal(i);
       };
-    });
+    }
   }
 }
 
-setInterval(bindUserModalButtons, 500);
+const usersObserverTarget = document.getElementById("admin-users-list");
+if (usersObserverTarget && typeof MutationObserver !== "undefined") {
+  const observer = new MutationObserver(() => syncViewAccountButtons());
+  observer.observe(usersObserverTarget, { childList: true, subtree: true });
+}
+
+setInterval(syncViewAccountButtons, 500);
+
+// 9. تفعيل الأزرار والتبويبات عند النقر
+document.addEventListener("click", function(e) {
+  const target = e.target;
+  if (!target) return;
+  const btn = target.closest("button, .admin-nav-item");
+  const text = ((btn && btn.innerText) || target.innerText || "").trim();
+
+  if (text.includes("حفظ المورد") || text.includes("جلب المنتجات")) {
+    window.fetchFromExternalSupplierAPI();
+  }
+
+  if (text === "بحث" || target.id === "search-supplier-btn" || (target.getAttribute && target.getAttribute("onclick")?.includes("search"))) {
+    window.searchSupplierCatalog();
+  }
+
+  if (text.includes("الأقسام الحالية")) {
+    setTimeout(() => window.loadAdminCategories(), 50);
+  }
+
+  if (text.includes("المنتجات") && !text.includes("جلب") && !text.includes("إضافة")) {
+    setTimeout(() => window.loadAdminProductsTable(), 50);
+  }
+
+  if (text.includes("المستخدمين")) {
+    setTimeout(() => window.loadAdminUsers(), 50);
+  }
+});
