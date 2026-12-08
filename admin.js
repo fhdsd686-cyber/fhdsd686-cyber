@@ -79,7 +79,7 @@ window.searchSupplierCatalog = async function() {
   const tokenInput = document.getElementById("supplier-api-key") || document.getElementById("gateway-secret-token");
   const searchInput = document.getElementById("supplier-search-input") || document.querySelector("input[placeholder*='اسم التطبيق']");
 
-  const apiUrl = (urlInput && urlInput.value.trim())
+  let apiUrl = (urlInput && urlInput.value.trim())
     ? urlInput.value.trim()
     : (localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products");
   const apiToken = (tokenInput && tokenInput.value.trim())
@@ -87,11 +87,18 @@ window.searchSupplierCatalog = async function() {
     : (localStorage.getItem("supplier_api_key") || "");
   const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
+  // إذا كان الرابط ينتهي بـ produc بدون s نجرب النسخة الكاملة أيضاً
+  const candidateUrls = [apiUrl];
+  if (apiUrl.endsWith("/produc")) {
+    candidateUrls.push(apiUrl + "ts");
+  }
+
   localStorage.setItem("supplier_api_url", apiUrl);
   localStorage.setItem("supplier_api_key", apiToken);
 
   const headerAttempts = [
     { "Authorization": "Bearer " + apiToken, "Accept": "application/json" },
+    { "Authorization": apiToken, "Accept": "application/json" },
     { "api-key": apiToken, "Accept": "application/json" },
     { "X-API-Key": apiToken, "Accept": "application/json" },
     { "Accept": "application/json" }
@@ -100,27 +107,27 @@ window.searchSupplierCatalog = async function() {
   let data = null;
   let lastError = "";
 
-  for (const hdrs of headerAttempts) {
-    try {
-      const response = await fetch(apiUrl, { method: "GET", headers: hdrs });
-      if (response.ok) {
-        data = await response.json();
-        break;
-      } else {
-        lastError = "رمز الحالة: " + response.status;
+  for (const targetUrl of candidateUrls) {
+    for (const hdrs of headerAttempts) {
+      try {
+        const response = await fetch(targetUrl, { method: "GET", headers: hdrs });
+        if (response.ok) {
+          data = await response.json();
+          break;
+        } else {
+          lastError = "رمز الحالة: " + response.status;
+        }
+      } catch (err) {
+        lastError = "تم حجب الطلب من المتصفح (CORS) أو الاتصال مقطوع";
       }
-    } catch (err) {
-      lastError = "تم حجب الطلب من المتصفح (CORS) أو الرابط غير متاح مباشرة";
     }
+    if (data) break;
   }
 
   if (!data) {
     container.innerHTML = `
       <div style="color:#ef4444; text-align:center; padding:15px; background:#0c1527; border-radius:12px; border:1px solid rgba(239,68,68,0.3);">
-        ❌ تعذر جلب الخدمات: ${lastError || "تحقق من الرابط أو التوكن"}.<br>
-        <span style="font-size:0.78rem; color:#94a3b8; display:block; margin-top:6px;">
-          إذا كان المورد يمنع الطلب المباشر من المتصفح، يلزم تمرير الطلب عبر وسيط (مثل Cloudflare Worker).
-        </span>
+        ❌ تعذر جلب الخدمات: ${lastError || "تحقق من الرابط أو التوكن"}.
       </div>`;
     return;
   }
