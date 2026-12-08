@@ -341,3 +341,43 @@ document.addEventListener("click", function(e) {
     setTimeout(() => window.loadAdminUsers(), 50);
   }
 });
+// ==========================================
+// ضمان ظهور زر "عرض الحساب" لكل مستخدم
+// ==========================================
+
+function injectViewAccountButtons() {
+  const usersList = document.getElementById("admin-users-list");
+  if (!usersList) return;
+
+  const cards = usersList.children;
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (!card || card.querySelector(".view-acc-btn")) continue;
+
+    card.style.display = "flex";
+    card.style.justifyContent = "space-between";
+    card.style.alignItems = "center";
+    card.style.gap = "10px";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "view-acc-btn";
+    btn.innerText = "عرض الحساب";
+    btn.style.cssText = "background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;";
+
+    btn.onclick = function() {
+      const text = (card.innerText || "").replace("عرض الحساب", "").trim();
+      alert("📋 تفاصيل الحساب:\n\n" + text);
+    };
+
+    card.appendChild(btn);
+  }
+}
+
+const usersObserverTarget = document.getElementById("admin-users-list");
+if (usersObserverTarget && typeof MutationObserver !== "undefined") {
+  const observer = new MutationObserver(() => injectViewAccountButtons());
+  observer.observe(usersObserverTarget, { childList: true, subtree: true });
+}
+
+setInterval(injectViewAccountButtons, 500);
