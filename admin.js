@@ -42,11 +42,34 @@ window.switchAdminSection = function(sectionId, evt) {
     window.loadAdminProductsTable();
   } else if (sectionId === "users") {
     window.loadAdminUsers();
+  } else if (sectionId === "import-supplier") {
+    populateTargetCategoriesSelect();
   }
 };
 
+// تعبئة قائمة اختيار القسم في تبويب جلب المنتجات من المورد
+function populateTargetCategoriesSelect() {
+  const select = document.getElementById("supplier-target-category");
+  if (!select || select.options.length > 0) return;
+
+  const cats = [
+    { id: "1", name: "قسم الاشتراكات" },
+    { id: "2", name: "قسم خدمات الرصيد السوري" },
+    { id: "3", name: "خدمات السوشيال ميديا" },
+    { id: "4", name: "قسم الإعلانات الممولة" },
+    { id: "5", name: "قسم الرقام" },
+    { id: "6", name: "قسم شحن التطبيقات" },
+    { id: "7", name: "قسم شحن الألعاب" }
+  ];
+
+  select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+}
+
+setInterval(populateTargetCategoriesSelect, 500);
+
 // 3. البحث وجلب الخدمات من المورد الخارجي
 window.searchSupplierCatalog = async function() {
+  populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
   if (!container) return;
 
@@ -61,54 +84,68 @@ window.searchSupplierCatalog = async function() {
     : (localStorage.getItem("supplier_api_url") || "https://api.shams4store.com/client/api/products");
   const apiToken = (tokenInput && tokenInput.value.trim())
     ? tokenInput.value.trim()
-    : (localStorage.getItem("supplier_api_key") || "fd7769b4023103836b0ae5fcbc13f9df6f5ac6a7c519a427");
+    : (localStorage.getItem("supplier_api_key") || "");
   const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
   localStorage.setItem("supplier_api_url", apiUrl);
   localStorage.setItem("supplier_api_key", apiToken);
 
-  try {
-    const response = await fetch(apiUrl, {
-      method: "GET",
-      headers: {
-        "Authorization": "Bearer " + apiToken,
-        "Accept": "application/json",
-        "Content-Type": "application/json"
+  const headerAttempts = [
+    { "Authorization": "Bearer " + apiToken, "Accept": "application/json" },
+    { "api-key": apiToken, "Accept": "application/json" },
+    { "X-API-Key": apiToken, "Accept": "application/json" },
+    { "Accept": "application/json" }
+  ];
+
+  let data = null;
+  let lastError = "";
+
+  for (const hdrs of headerAttempts) {
+    try {
+      const response = await fetch(apiUrl, { method: "GET", headers: hdrs });
+      if (response.ok) {
+        data = await response.json();
+        break;
+      } else {
+        lastError = "رمز الحالة: " + response.status;
       }
-    });
-
-    if (!response.ok) {
-      throw new Error("فشل الاتصال بخادم المورد (رمز الخطأ: " + response.status + ")");
+    } catch (err) {
+      lastError = "تم حجب الطلب من المتصفح (CORS) أو الرابط غير متاح مباشرة";
     }
-
-    const data = await response.json();
-    let products = Array.isArray(data) ? data : (data.products || data.data || data.services || []);
-
-    if (keyword) {
-      products = products.filter(p => (p.name || p.title || "").toLowerCase().includes(keyword));
-    }
-
-    if (!products.length) {
-      container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">⚠️ لم يتم العثور على خدمات أو منتجات مطابقة.</div>`;
-      return;
-    }
-
-    container.innerHTML = products.map(prod => `
-      <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
-        <div>
-          <div style="font-weight:bold; color:#fff; margin-bottom:4px;">${prod.name || prod.title || "خدمة بدون اسم"}</div>
-          <div style="font-size:0.8rem; color:#38bdf8;">السعر: $${prod.price || prod.rate || prod.cost || "0.00"}</div>
-        </div>
-        <button type="button" onclick="importSingleProductToStore('${encodeURIComponent(JSON.stringify(prod))}')" style="background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">
-          إضافة للمتجر
-        </button>
-      </div>
-    `).join("");
-
-  } catch (err) {
-    console.error(err);
-    container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">❌ حدث خطأ أثناء جلب الخدمات: تحقق من الرابط أو التوكن.</div>`;
   }
+
+  if (!data) {
+    container.innerHTML = `
+      <div style="color:#ef4444; text-align:center; padding:15px; background:#0c1527; border-radius:12px; border:1px solid rgba(239,68,68,0.3);">
+        ❌ تعذر جلب الخدمات: ${lastError || "تحقق من الرابط أو التوكن"}.<br>
+        <span style="font-size:0.78rem; color:#94a3b8; display:block; margin-top:6px;">
+          إذا كان المورد يمنع الطلب المباشر من المتصفح، يلزم تمرير الطلب عبر وسيط (مثل Cloudflare Worker).
+        </span>
+      </div>`;
+    return;
+  }
+
+  let products = Array.isArray(data) ? data : (data.products || data.data || data.services || []);
+  if (keyword) {
+    products = products.filter(p => (p.name || p.title || "").toLowerCase().includes(keyword));
+  }
+
+  if (!products.length) {
+    container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">⚠️ لم يتم العثور على خدمات أو منتجات مطابقة.</div>`;
+    return;
+  }
+
+  container.innerHTML = products.map(prod => `
+    <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:bold; color:#fff; margin-bottom:4px;">${prod.name || prod.title || "خدمة بدون اسم"}</div>
+        <div style="font-size:0.8rem; color:#38bdf8;">السعر: $${prod.price || prod.rate || prod.cost || "0.00"}</div>
+      </div>
+      <button type="button" onclick="importSingleProductToStore('${encodeURIComponent(JSON.stringify(prod))}')" style="background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">
+        إضافة للمتجر
+      </button>
+    </div>
+  `).join("");
 };
 
 window.fetchFromExternalSupplierAPI = function() {
