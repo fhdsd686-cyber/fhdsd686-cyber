@@ -278,17 +278,40 @@ window.loadAdminUsers = async function() {
     } catch (e) {}
   }
 
+  window._loadedAdminUsers = users;
+
   if (!users.length) {
     usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون محفوظون في التخزين حالياً.</div>`;
     return;
   }
 
-  usersList.innerHTML = users.map(u => `
-    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2);">
-      <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"}</div>
-      <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
+  usersList.innerHTML = users.map((u, idx) => `
+    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <div>
+        <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"}</div>
+        <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
+      </div>
+      <button type="button" onclick="viewAdminUserAccount(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
+        عرض الحساب
+      </button>
     </div>
   `).join("");
+};
+
+window.viewAdminUserAccount = function(index) {
+  const users = window._loadedAdminUsers || [];
+  const u = users[index];
+  if (!u) return;
+
+  const info = [
+    `👤 الاسم: ${u.name || u.fullname || u.username || "غير محدد"}`,
+    `📧 البريد / المعرف: ${u.email || u.username || u.id || "غير متوفر"}`,
+    `👑 المستوى: ${u.role || u.rank || u.vip || "عضو"}`,
+    `💰 الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}`,
+    `📱 واتساب: ${u.whatsapp || u.phone || "غير مضاف"}`
+  ].join("\n");
+
+  alert(info);
 };
 
 // 7. تفعيل الأزرار والتبويبات عند النقر
