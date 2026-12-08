@@ -67,7 +67,7 @@ function populateTargetCategoriesSelect() {
 
 setInterval(populateTargetCategoriesSelect, 500);
 
-// 3. البحث وجلب الخدمات من المورد الخارجي
+// 3. البحث وجلب الخدمات من المورد الخارجي (مع تجاوز CORS)
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
@@ -87,11 +87,18 @@ window.searchSupplierCatalog = async function() {
     : (localStorage.getItem("supplier_api_key") || "");
   const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
-  // إذا كان الرابط ينتهي بـ produc بدون s نجرب النسخة الكاملة أيضاً
-  const candidateUrls = [apiUrl];
+  const baseUrls = [apiUrl];
   if (apiUrl.endsWith("/produc")) {
-    candidateUrls.push(apiUrl + "ts");
+    baseUrls.push(apiUrl + "ts");
   }
+
+  // تجربة الرابط المباشر ثم بروكسيات CORS
+  const fetchUrls = [];
+  baseUrls.forEach(u => {
+    fetchUrls.push(u);
+    fetchUrls.push("https://corsproxy.io/?" + encodeURIComponent(u));
+    fetchUrls.push("https://api.allorigins.win/raw?url=" + encodeURIComponent(u));
+  });
 
   localStorage.setItem("supplier_api_url", apiUrl);
   localStorage.setItem("supplier_api_key", apiToken);
@@ -107,12 +114,13 @@ window.searchSupplierCatalog = async function() {
   let data = null;
   let lastError = "";
 
-  for (const targetUrl of candidateUrls) {
+  for (const targetUrl of fetchUrls) {
     for (const hdrs of headerAttempts) {
       try {
         const response = await fetch(targetUrl, { method: "GET", headers: hdrs });
         if (response.ok) {
-          data = await response.json();
+          const text = await response.text();
+          data = JSON.parse(text);
           break;
         } else {
           lastError = "رمز الحالة: " + response.status;
