@@ -227,3 +227,126 @@ document.addEventListener("click", function(e) {
     window.loadAdminProductsTable();
   }
 });
+// ==========================================
+// عرض المنتجات والمستخدمين الحقيقيين في لوحة التحكم
+// ==========================================
+
+window.loadAdminProductsTable = async function() {
+  const tbody = document.getElementById("admin-products-table");
+  if (!tbody) return;
+
+  tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px; color:#38bdf8;">⏳ جاري تحميل المنتجات...</td></tr>`;
+
+  let products = [];
+
+  // 1. الجلب من دالة المتجر getDB أو localStorage
+  if (typeof getDB === "function") {
+    products = getDB("products", []) || [];
+  }
+  if (!products.length) {
+    try {
+      const raw = localStorage.getItem("products") || localStorage.getItem("db_products");
+      if (raw) products = JSON.parse(raw);
+    } catch (e) {}
+  }
+
+  // 2. إذا كانت المنتجات مخزنة في Firebase Firestore
+  if (!products.length && typeof firebase !== "undefined" && firebase.firestore) {
+    try {
+      const snap = await firebase.firestore().collection("products").get();
+      snap.forEach(doc => products.push({ id: doc.id, ...doc.data() }));
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  if (!products.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لم يتم العثور على منتجات محفوظة.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = products.map((p, idx) => {
+    const supplierPrice = parseFloat(p.supplierPriceUSD || p.priceUSD || p.price || 0).toFixed(2);
+    const finalPrice = parseFloat(p.priceUSD || p.price || 0).toFixed(2);
+    const prodId = p.id || idx;
+
+    return `
+      <tr>
+        <td style="padding:10px; color:#fff; border-bottom:1px solid rgba(255,255,255,0.1);">${p.name || p.title || "منتج"}</td>
+        <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${p.categoryName || p.categoryId || "-"}</td>
+        <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${supplierPrice} / $${finalPrice}</td>
+        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
+          <button onclick="deleteAdminProduct('${prodId}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+};
+
+window.deleteAdminProduct = async function(prodId, idx) {
+  if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
+
+  // حذف من التخزين المحلي
+  let products = typeof getDB === "function" ? (getDB("products", []) || []) : [];
+  if (products.length) {
+    products = products.filter((p, i) => String(p.id) !== String(prodId) && i !== idx);
+    if (typeof setDB === "function") setDB("products", products);
+    localStorage.setItem("products", JSON.stringify(products));
+  }
+
+  // حذف من Firebase إذا وجد
+  if (typeof firebase !== "undefined" && firebase.firestore && prodId) {
+    try {
+      await firebase.firestore().collection("products").doc(String(prodId)).delete();
+    } catch (e) {}
+  }
+
+  window.loadAdminProductsTable();
+};
+
+window.loadAdminUsers = async function() {
+  const usersList = document.getElementById("admin-users-list");
+  if (!usersList) return;
+
+  usersList.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:14px;">⏳ جاري تحميل المستخدمين...</div>`;
+
+  let users = typeof getDB === "function" ? (getDB("users", []) || []) : [];
+  if (!users.length) {
+    try {
+      const raw = localStorage.getItem("users") || localStorage.getItem("db_users");
+      if (raw) users = JSON.parse(raw);
+    } catch (e) {}
+  }
+
+  if (!users.length && typeof firebase !== "undefined" && firebase.firestore) {
+    try {
+      const snap = await firebase.firestore().collection("users").get();
+      snap.forEach(doc => users.push({ id: doc.id, ...doc.data() }));
+    } catch (e) {}
+  }
+
+  if (!users.length) {
+    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون مسجلون حالياً.</div>`;
+    return;
+  }
+
+  usersList.innerHTML = users.map(u => `
+    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || "مستخدم"}</div>
+        <div style="font-size:0.78rem; color:#94a3b8;">${u.email || ""}</div>
+        <div style="font-size:0.8rem; color:#38bdf8; margin-top:3px;">المستوى: ${u.role || u.rank || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
+      </div>
+    </div>
+  `).join("");
+};
+
+document.addEventListener("click", function(e) {
+  const btnText = (e.target && e.target.innerText || "").trim();
+  if (btnText === "المنتجات") {
+    window.loadAdminProductsTable();
+  }
+  if (btnText.includes("المستخدمين")) {
+    window.loadAdminUsers();
+  }
+});
