@@ -167,3 +167,63 @@ document.addEventListener("click", function(e) {
     window.loadAdminCategories();
   }
 });
+// عرض المستخدمين عند فتح تبويب المستخدمين
+window.loadAdminUsers = function() {
+  const usersList = document.getElementById("admin-users-list");
+  if (!usersList) return;
+
+  const users = typeof getDB === "function" ? getDB("users", []) : [];
+  if (!users.length) {
+    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:18px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون مسجلون حالياً.</div>`;
+    return;
+  }
+
+  usersList.innerHTML = users.map(u => `
+    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:bold; color:#fff;">${u.name || u.username || "مستخدم"}</div>
+        <div style="font-size:0.8rem; color:#38bdf8;">المستوى: ${u.role || "عضو"} | الرصيد: $${parseFloat(u.balance || 0).toFixed(2)}</div>
+      </div>
+    </div>
+  `).join("");
+};
+
+// عرض المنتجات عند فتح تبويب المنتجات
+window.loadAdminProductsTable = function() {
+  const tbody = document.getElementById("admin-products-table");
+  if (!tbody) return;
+
+  const products = typeof getDB === "function" ? getDB("products", []) : [];
+  if (!products.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لا توجد منتجات مضافة حالياً. استخدم "إضافة منتج" أو "جلب المنتجات من المورد".</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = products.map((p, idx) => `
+    <tr>
+      <td style="padding:10px; color:#fff; border-bottom:1px solid rgba(255,255,255,0.1);">${p.name || "منتج"}</td>
+      <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${p.categoryId || "-"}</td>
+      <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${parseFloat(p.priceUSD || p.supplierPriceUSD || 0).toFixed(2)}</td>
+      <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
+        <button onclick="deleteAdminProduct(${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
+      </td>
+    </tr>
+  `).join("");
+};
+
+window.deleteAdminProduct = function(index) {
+  const products = typeof getDB === "function" ? getDB("products", []) : [];
+  products.splice(index, 1);
+  if (typeof setDB === "function") setDB("products", products);
+  window.loadAdminProductsTable();
+};
+
+document.addEventListener("click", function(e) {
+  const btnText = (e.target && e.target.innerText || "").trim();
+  if (btnText.includes("المستخدمين")) {
+    window.loadAdminUsers();
+  }
+  if (btnText === "المنتجات") {
+    window.loadAdminProductsTable();
+  }
+});
