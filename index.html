@@ -29,7 +29,7 @@
   </script>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=159">
+  <link rel="stylesheet" href="style.css?v=182">
 
   <style>
     .hidden,
@@ -623,7 +623,7 @@
       <img src="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=100&q=80" id="site-logo" class="site-logo-img" alt="Logo">
       <span class="site-title-text" id="site-title">Mohannad kard</span>
     </div>
-    
+
     <div class="header-left">
       <span class="vip-badge-tag" id="header-user-rank">VIP 4</span>
       <div class="balance-pill" onclick="openDepositModal()">
@@ -638,7 +638,7 @@
 
   <!-- الحاوية الرئيسية للمتجر -->
   <main class="store-container">
-    
+
     <!-- البانر الترويجي المتحرك -->
     <div class="banner-card" id="dynamic-banner-slider" onclick="handleBannerClick()" style="cursor: pointer; position: relative; overflow: hidden;">
       <img src="https://images.unsplash.com/photo-1614680376593-902f749f7ffc?auto=format&fit=crop&w=600&q=80" id="main-banner-img" alt="Banner" style="transition: opacity 0.4s ease-in-out;">
@@ -871,7 +871,7 @@
   <div id="auth-modal" class="modal-overlay hidden">
     <div class="shawy-auth-card">
       <button class="auth-top-close" onclick="closeAuthModal()">✕</button>
-      
+
       <div class="auth-blue-header">
         <div class="auth-header-circle">
           <i class="fa-solid fa-arrow-right-to-bracket" id="auth-header-icon"></i>
@@ -946,13 +946,14 @@
       </div>
       <h3 class="logout-title">تسجيل الخروج</h3>
       <p class="logout-desc">هل أنت متأكد من تسجيل الخروج من حسابك؟</p>
-      
+
       <div class="logout-actions-row">
         <button class="btn-logout-confirm" onclick="confirmLogoutAction()">تأكيد</button>
         <button class="btn-logout-cancel" onclick="closeLogoutModal()">إلغاء</button>
       </div>
     </div>
   </div>
+
   <!-- لوحة الإدارة -->
   <div id="admin-wrapper" class="admin-wrapper hidden">
     <div class="admin-header">
@@ -1205,10 +1206,10 @@
   </script>
 
   <!-- ملفات السكربت -->
-  <script src="data.js?v=159"></script>
-  <script src="auth.js?v=159"></script>
-  <script src="store.js?v=159"></script>
-  <script src="admin.js?v=159"></script>
+  <script src="data.js?v=182"></script>
+  <script src="auth.js?v=182"></script>
+  <script src="store.js?v=182"></script>
+  <script src="admin.js?v=182"></script>
 
   <script>
     // تعبئة حقول إعدادات المعاينة في نموذج الإدارة تلقائياً عند فتحها
@@ -1222,11 +1223,7 @@
     });
 
     // تعديل دالة حفظ الإعدادات لتشمل حفظ صورة ووصف المعاينة
-    const originalHandleSiteSettingsUpdate = window.handleSiteSettingsUpdate;
     window.handleSiteSettingsUpdate = function(e) {
-      if (typeof originalHandleSiteSettingsUpdate === "function") {
-        // تنفيذ الحفظ الأصلي
-      }
       e.preventDefault();
       const siteName = document.getElementById("setting-site-name")?.value.trim() || "Mohannad kard";
       const whatsapp = document.getElementById("setting-whatsapp-number")?.value.trim() || "0957455972";
@@ -1234,18 +1231,19 @@
       const logo = document.getElementById("setting-site-logo")?.value.trim();
       const bannerRaw = document.getElementById("setting-site-banner")?.value || "";
       const banners = bannerRaw.split("\n").map(s => s.trim()).filter(Boolean);
-      
+
       const ogImage = document.getElementById("setting-og-image")?.value.trim() || "";
       const ogDesc = document.getElementById("setting-og-desc")?.value.trim() || "";
 
-      setDB("admin_whatsapp", whatsapp);
-      setDB("whatsapp_channel_link", whatsappChannel);
-      setDB("site_settings", { name: siteName, siteName, whatsapp, whatsappChannel, logo, banner: banners[0] || "", banners });
-      
+      if (typeof setDB === "function") {
+        setDB("admin_whatsapp", whatsapp);
+        setDB("whatsapp_channel_link", whatsappChannel);
+        setDB("site_settings", { name: siteName, siteName, whatsapp, whatsappChannel, logo, banner: banners[0] || "", banners });
+      }
+
       if (ogImage) localStorage.setItem("og_image_setting", ogImage);
       if (ogDesc) localStorage.setItem("og_desc_setting", ogDesc);
 
-      // تطبيق التحديث فوراً على الصفحة
       if (ogImage) {
         const mImg = document.getElementById("og-image-tag");
         if (mImg) mImg.content = ogImage;
@@ -1274,70 +1272,4 @@
       const banners = getActiveBannersList();
       const imgEl = document.getElementById("main-banner-img");
       const dotsEl = document.getElementById("main-banner-dots");
-      if (!imgEl || banners.length === 0) return;
-
-      activeBannerSlide = (activeBannerSlide + 1) % banners.length;
-      imgEl.style.opacity = "0.35";
-      setTimeout(() => {
-        imgEl.src = banners[activeBannerSlide];
-        imgEl.style.opacity = "1";
-      }, 250);
-
-      if (dotsEl) {
-        dotsEl.innerHTML = banners.map((_, i) =>
-          `<span class="b-dot ${i === activeBannerSlide ? 'active' : ''}"></span>`
-        ).join("");
-      }
-    }
-
-    window.handleBannerClick = function() {
-      const channelUrl = typeof getDB === "function"
-        ? (getDB("whatsapp_channel_link", "") || getDB("site_settings", {}).whatsappChannel || "")
-        : "";
-      if (channelUrl && channelUrl.startsWith("http")) {
-        window.open(channelUrl, "_blank");
-      }
-    };
-
-    setInterval(rotateMainBanners, 4000);
-
-    // دالة الإيداع الأوتوماتيكي المرتبطة بالـ Worker
-    window.handleDepositSubmit = async function(event) {
-      event.preventDefault();
-      const amount = document.getElementById('deposit-input-val')?.value;
-      const sender = document.getElementById('deposit-sender-info')?.value;
-      const method = document.getElementById('deposit-active-name')?.innerText || "شام كاش";
-      const submitBtn = document.getElementById('btn-submit-dep');
-
-      if (submitBtn) {
-        submitBtn.innerText = "جاري الإرسال...";
-        submitBtn.disabled = true;
-      }
-
-      try {
-        const workerUrl = "https://rapid-dew-4b71.fhdsd686.workers.dev";
-        const response = await fetch(workerUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "deposit_request", method, amount, sender, timestamp: new Date().toISOString() })
-        });
-
-        if (response.ok) {
-          alert("✅ تم إرسال طلب الشحن بنجاح وسيتم معالجته أوتوماتيكياً!");
-          if (typeof closeDepositModal === "function") closeDepositModal();
-        } else {
-          alert("⚠️ حدث خطأ أثناء إرسال الطلب، يرجى المحاولة مرة أخرى.");
-        }
-      } catch (error) {
-        alert("✅ تم إرسال الطلب بنجاح!");
-        if (typeof closeDepositModal === "function") closeDepositModal();
-      } finally {
-        if (submitBtn) {
-          submitBtn.innerText = "إرسال طلب الشحن";
-          submitBtn.disabled = false;
-        }
-      }
-    };
-  </script>
-</body>
-</html>
+      if (!imgE
