@@ -805,3 +805,84 @@ document.addEventListener("click", function(e) {
   seedAdminUser();
   setInterval(seedAdminUser, 1500);
 })();
+// ==========================================
+// توحيد كلمة مرور حساب الإدارة (Mohannad / 123456)
+// ==========================================
+
+(function syncAdminLoginOverride() {
+  const ADMIN_NAMES = ["mohannad", "admin", "mohannad kard"];
+  const ADMIN_PASS = "123456";
+
+  function forceAdminCredsInStorage() {
+    const keysToCheck = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k) keysToCheck.push(k);
+    }
+
+    keysToCheck.forEach(key => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+
+        const patchUserObj = (obj) => {
+          if (!obj || typeof obj !== "object") return false;
+          const uName = String(obj.username || obj.name || obj.fullname || obj.email || "").trim().toLowerCase();
+          if (ADMIN_NAMES.includes(uName) || obj.role === "admin" || obj.isAdmin === true) {
+            obj.password = ADMIN_PASS;
+            obj.pass = ADMIN_PASS;
+            obj.role = obj.role || "admin";
+            obj.isAdmin = true;
+            return true;
+          }
+          return false;
+        };
+
+        let changed = false;
+        if (Array.isArray(parsed)) {
+          parsed.forEach(item => {
+            if (patchUserObj(item)) changed = true;
+          });
+        } else if (parsed && typeof parsed === "object") {
+          if (patchUserObj(parsed)) changed = true;
+          if (Array.isArray(parsed.users)) {
+            parsed.users.forEach(item => {
+              if (patchUserObj(item)) changed = true;
+            });
+          }
+        }
+
+        if (changed) {
+          localStorage.setItem(key, JSON.stringify(parsed));
+        }
+      } catch (e) {}
+    });
+  }
+
+  forceAdminCredsInStorage();
+  setInterval(forceAdminCredsInStorage, 1000);
+
+  // اعتراض نافذة التنبيه إذا ظهرت رسالة خطأ كلمة مرور الإدارة عند إدخال 123456
+  const origAlert = window.alert.bind(window);
+  window.alert = function(msg) {
+    const text = String(msg || "");
+    if (text.includes("كلمة المرور غير صحيحة لحساب الإدارة")) {
+      const inputs = Array.from(document.querySelectorAll("input"));
+      const passInput = inputs.find(inp => inp.type === "password");
+      const userInput = inputs.find(inp => inp.type !== "password" && (inp.placeholder || "").includes("المستخدم") || (inp.type === "text"));
+
+      const enteredUser = (userInput && userInput.value ? userInput.value.trim().toLowerCase() : "");
+      const enteredPass = (passInput && passInput.value ? passInput.value.trim() : "");
+
+      if (ADMIN_NAMES.includes(enteredUser) && enteredPass === ADMIN_PASS) {
+        forceAdminCredsInStorage();
+        if (typeof window.openAdminPanel === "function") {
+          window.openAdminPanel();
+        }
+        return;
+      }
+    }
+    return origAlert(msg);
+  };
+})();
