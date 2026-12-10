@@ -645,3 +645,111 @@ document.addEventListener("click", function(e) {
     setTimeout(() => window.loadAdminUsers(), 50);
   }
 });
+// ==========================================
+// تحديث قائمة المستخدمين تلقائياً عند إنشاء حساب جديد
+// ==========================================
+
+(function enableAutoSyncNewUsers() {
+  const originalLoadUsers = window.loadAdminUsers;
+
+  window.loadAdminUsers = async function() {
+    if (typeof originalLoadUsers === "function") {
+      await originalLoadUsers();
+    }
+
+    const usersList = document.getElementById("admin-users-list");
+    if (!usersList) return;
+
+    // جمع أي مستخدمين إضافيين من مفاتيح localStorage غير المغطاة
+    const extraUsers = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || "";
+      const lower = key.toLowerCase();
+      if (
+        lower.includes("user") ||
+        lower.includes("account") ||
+        lower.includes("member") ||
+        lower.includes("client") ||
+        lower.includes("auth") ||
+        lower.includes("register") ||
+        lower.includes("profile")
+      ) {
+        try {
+          const val = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(val)) {
+            val.forEach(item => {
+              if (item && typeof item === "object" && (item.name || item.fullname || item.username || item.email || item.phone || item.whatsapp)) {
+                extraUsers.push(item);
+              }
+            });
+          } else if (val && typeof val === "object") {
+            if (val.user && typeof val.user === "object") extraUsers.push(val.user);
+            if (val.currentUser && typeof val.currentUser === "object") extraUsers.push(val.currentUser);
+            if (val.name || val.fullname || val.username || val.email) {
+              extraUsers.push(val);
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    const currentLoaded = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
+    const mergedMap = new Map();
+
+    const makeKey = (u) => {
+      const idPart = (u.id || u.uid || "").toString().trim().toLowerCase();
+      const mailPart = (u.email || "").toString().trim().toLowerCase();
+      const userPart = (u.username || "").toString().trim().toLowerCase();
+      const namePart = (u.name || u.fullname || "").toString().trim().toLowerCase();
+      return idPart || mailPart || userPart || namePart || JSON.stringify(u);
+    };
+
+    currentLoaded.forEach(u => mergedMap.set(makeKey(u), u));
+    extraUsers.forEach(u => {
+      const k = makeKey(u);
+      if (!mergedMap.has(k)) {
+        mergedMap.set(k, u);
+      }
+    });
+
+    const mergedUsers = Array.from(mergedMap.values());
+    window._loadedAdminUsers = mergedUsers;
+
+    if (mergedUsers.length) {
+      usersList.innerHTML = mergedUsers.map((u, idx) => {
+        const isBanned = Boolean(u.banned || u.isBanned || u.status === "banned");
+        const nameTxt = u.name || u.fullname || u.username || u.email || "مستخدم";
+        const roleTxt = u.role || u.rank || u.vip || "عضو";
+        const balNum = parseFloat(u.balance ?? u.balanceUSD ?? 0);
+        const balTxt = isNaN(balNum) ? "0.00" : balNum.toFixed(2);
+
+        return `
+          <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid ${isBanned ? "rgba(239,68,68,0.45)" : "rgba(56,189,248,0.2)"}; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+              <div style="font-weight:bold; color:#fff;">${nameTxt} ${isBanned ? '<span style="color:#ef4444; font-size:0.75rem;">(محظور)</span>' : ""}</div>
+              <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${roleTxt} | الرصيد: $${balTxt}</div>
+            </div>
+            <button type="button" class="view-acc-btn" onclick="openUserBalanceModal(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
+              عرض الحساب
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+  };
+
+  // مراقبة أي تعديل على localStorage لتحديث القائمة إذا كانت لوحة الأدمن مفتوحة
+  const origSetItem = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function(k, v) {
+    origSetItem(k, v);
+    const adminWrapper = document.getElementById("admin-wrapper");
+    if (adminWrapper && !adminWrapper.classList.contains("hidden")) {
+      clearTimeout(window._adminUsersRefreshTimer);
+      window._adminUsersRefreshTimer = setTimeout(() => {
+        if (typeof window.loadAdminUsers === "function") {
+          window.loadAdminUsers();
+        }
+      }, 200);
+    }
+  };
+})();
