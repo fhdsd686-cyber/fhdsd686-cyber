@@ -886,3 +886,93 @@ document.addEventListener("click", function(e) {
     return origAlert(msg);
   };
 })();
+// ==========================================
+// منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
+// ==========================================
+
+(function enforceBannedAccountLock() {
+  function isCurrentUserBanned() {
+    const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
+    const currentName = (document.getElementById("side-user-name")?.innerText || "").trim().toLowerCase();
+
+    // التحقق من المستخدم الحالي إن وُجد في القائمة المحملة
+    if (currentName && currentName !== "زائر") {
+      const matched = users.find(u =>
+        u && (
+          String(u.name || "").trim().toLowerCase() === currentName ||
+          String(u.username || "").trim().toLowerCase() === currentName ||
+          String(u.email || "").trim().toLowerCase() === currentName
+        )
+      );
+      if (matched && (matched.banned || matched.isBanned || matched.status === "banned")) {
+        return true;
+      }
+    }
+
+    // التحقق من وجود أي علامة حظر في التخزين المحلي للحساب النشط
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || "";
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          if (parsed.currentUser && (parsed.currentUser.banned || parsed.currentUser.isBanned || parsed.currentUser.status === "banned")) {
+            return true;
+          }
+          if ((parsed.banned || parsed.isBanned || parsed.status === "banned") && (parsed.name || parsed.username || parsed.email)) {
+            if (currentName && String(parsed.name || parsed.username || parsed.email || "").trim().toLowerCase() === currentName) {
+              return true;
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    return false;
+  }
+
+  function showBannedNotice() {
+    alert("🚫 هذا الحساب محظور ولا يمكنه إتمام العمليات أو استخدام هذه الميزة. يرجى التواصل مع الإدارة.");
+  }
+
+  // منع فتح نافذة الإيداع إذا كان الحساب محظوراً
+  const origOpenDeposit = window.openDepositModal;
+  if (typeof origOpenDeposit === "function") {
+    window.openDepositModal = function(...args) {
+      if (isCurrentUserBanned()) {
+        showBannedNotice();
+        return;
+      }
+      return origOpenDeposit.apply(this, args);
+    };
+  }
+
+  // منع إرسال طلبات الإيداع أو النقر على أزرار الشراء/الطلب للحساب المحظور
+  document.addEventListener("click", function(e) {
+    if (!isCurrentUserBanned()) return;
+
+    const target = e.target;
+    if (!target) return;
+
+    // السماح للأدمن بالعمل داخل لوحة التحكم إذا كانت مفتوحة
+    const adminWrapper = document.getElementById("admin-wrapper");
+    if (adminWrapper && !adminWrapper.classList.contains("hidden") && adminWrapper.contains(target)) {
+      return;
+    }
+
+    const clickable = target.closest("button, a, .product-card, .btn-buy, .btn-shawy-auth");
+    if (clickable) {
+      const txt = (clickable.innerText || "").trim();
+      if (
+        txt.includes("شراء") ||
+        txt.includes("طلب") ||
+        txt.includes("إيداع") ||
+        txt.includes("شحن") ||
+        clickable.id === "btn-submit-dep"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        showBannedNotice();
+      }
+    }
+  }, true);
+})();
