@@ -753,3 +753,55 @@ document.addEventListener("click", function(e) {
     }
   };
 })();
+// ==========================================
+// ضمان وجود وتفعيل حساب الأدمن تلقائياً
+// ==========================================
+
+(function ensureAdminAccountExists() {
+  const ADMIN_USER = "Mohannad"; // اسم مستخدم الأدمن
+  const ADMIN_PASS = "123456";   // غيّر كلمة المرور هنا إلى كلمة السر التي تريدها
+
+  function seedAdminUser() {
+    let users = [];
+    if (typeof getDB === "function") {
+      users = getDB("users", []) || [];
+    }
+    if (!Array.isArray(users) || !users.length) {
+      try {
+        const raw = localStorage.getItem("users") || localStorage.getItem("db_users");
+        if (raw) users = JSON.parse(raw);
+      } catch (e) {}
+    }
+    if (!Array.isArray(users)) users = [];
+
+    const exists = users.some(u =>
+      u && (
+        String(u.username || "").toLowerCase() === ADMIN_USER.toLowerCase() ||
+        String(u.name || "").toLowerCase() === ADMIN_USER.toLowerCase() ||
+        u.role === "admin" ||
+        u.isAdmin === true
+      )
+    );
+
+    if (!exists) {
+      const adminObj = {
+        id: "admin_mohannad",
+        name: ADMIN_USER,
+        username: ADMIN_USER,
+        password: ADMIN_PASS,
+        role: "admin",
+        rank: "الأسطورة",
+        isAdmin: true,
+        balance: 0,
+        balanceUSD: 0,
+        createdAt: new Date().toISOString()
+      };
+      users.unshift(adminObj);
+      if (typeof setDB === "function") setDB("users", users);
+      localStorage.setItem("users", JSON.stringify(users));
+    }
+  }
+
+  seedAdminUser();
+  setInterval(seedAdminUser, 1500);
+})();
