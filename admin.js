@@ -92,7 +92,6 @@ window.searchSupplierCatalog = async function() {
     baseUrls.push(apiUrl + "ts");
   }
 
-  // تجربة الرابط المباشر ثم بروكسيات CORS
   const fetchUrls = [];
   baseUrls.forEach(u => {
     fetchUrls.push(u);
@@ -336,20 +335,68 @@ window.loadAdminUsers = async function() {
     return;
   }
 
-  usersList.innerHTML = users.map((u, idx) => `
-    <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <div>
-        <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"}</div>
-        <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
+  usersList.innerHTML = users.map((u, idx) => {
+    const isBanned = Boolean(u.banned || u.isBanned || u.status === "banned");
+    return `
+      <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid ${isBanned ? "rgba(239,68,68,0.45)" : "rgba(56,189,248,0.2)"}; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <div style="font-weight:bold; color:#fff;">${u.name || u.fullname || u.username || u.email || "مستخدم"} ${isBanned ? '<span style="color:#ef4444; font-size:0.75rem;">(محظور)</span>' : ""}</div>
+          <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${u.role || u.rank || u.vip || "عضو"} | الرصيد: $${parseFloat(u.balance || u.balanceUSD || 0).toFixed(2)}</div>
+        </div>
+        <button type="button" class="view-acc-btn" onclick="openUserBalanceModal(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
+          عرض الحساب
+        </button>
       </div>
-      <button type="button" class="view-acc-btn" onclick="openUserBalanceModal(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
-        عرض الحساب
-      </button>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 };
 
-// 7. نافذة عرض الحساب وتعديل الرصيد
+// مساعد لتحديث بيانات المستخدم في قاعدة البيانات والتخزين المحلي
+function updateUserInStorages(targetUser, mutatorFn) {
+  if (typeof getDB === "function" && typeof setDB === "function") {
+    const dbUsers = getDB("users", []);
+    if (Array.isArray(dbUsers) && dbUsers.length) {
+      const idx = dbUsers.findIndex(item =>
+        (targetUser.id && item.id === targetUser.id) ||
+        (targetUser.email && item.email === targetUser.email) ||
+        (targetUser.username && item.username === targetUser.username) ||
+        (targetUser.name && item.name === targetUser.name)
+      );
+      if (idx !== -1) {
+        mutatorFn(dbUsers, idx);
+        setDB("users", dbUsers);
+      }
+    }
+  }
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) || "";
+    const lowerKey = key.toLowerCase();
+    if (lowerKey.includes("user") || lowerKey.includes("account") || lowerKey.includes("member") || lowerKey.includes("client")) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(parsed)) {
+          let changed = false;
+          for (let j = parsed.length - 1; j >= 0; j--) {
+            const item = parsed[j];
+            if (
+              (targetUser.id && item.id === targetUser.id) ||
+              (targetUser.email && item.email === targetUser.email) ||
+              (targetUser.username && item.username === targetUser.username) ||
+              (targetUser.name && item.name === targetUser.name)
+            ) {
+              mutatorFn(parsed, j);
+              changed = true;
+            }
+          }
+          if (changed) localStorage.setItem(key, JSON.stringify(parsed));
+        }
+      } catch (e) {}
+    }
+  }
+}
+
+// 7. نافذة عرض الحساب (الرصيد، كلمة السر، تاريخ الإنشاء، الحظر، الحذف)
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -363,6 +410,10 @@ window.openUserBalanceModal = function(userIndex) {
   const displayRank = u.role || u.rank || u.vip || "عضو";
   const displayEmail = u.email || u.username || u.id || "غير متوفر";
   const displayPhone = u.whatsapp || u.phone || "غير مضاف";
+  const displayPassword = u.password || u.pass || u.pwd || "غير متوفرة";
+  const rawCreated = u.createdAt || u.created_at || u.date || u.joinDate || u.registeredAt || "";
+  const displayCreated = rawCreated ? new Date(rawCreated).toLocaleString("ar") || String(rawCreated) : "غير مسجل";
+  const isBanned = Boolean(u.banned || u.isBanned || u.status === "banned");
 
   const modal = document.createElement("div");
   modal.id = "admin-user-balance-modal";
@@ -383,15 +434,18 @@ window.openUserBalanceModal = function(userIndex) {
       <div style="background:#070e1a; padding:12px; border-radius:12px; font-size:0.84rem; line-height:1.8; margin-bottom:14px; border:1px solid rgba(255,255,255,0.08);">
         <div><strong>الاسم:</strong> ${displayName}</div>
         <div><strong>المعرف / البريد:</strong> ${displayEmail}</div>
+        <div><strong>كلمة السر:</strong> <span style="color:#fbbf24;">${displayPassword}</span></div>
+        <div><strong>تاريخ إنشاء الحساب:</strong> ${displayCreated}</div>
         <div><strong>المستوى:</strong> ${displayRank}</div>
         <div><strong>واتساب:</strong> ${displayPhone}</div>
+        <div><strong>الحالة:</strong> ${isBanned ? '<span style="color:#ef4444; font-weight:bold;">محظور</span>' : '<span style="color:#10b981; font-weight:bold;">نشط</span>'}</div>
         <div><strong>الرصيد الحالي:</strong> <span style="color:#10b981; font-weight:bold;">$${currentBal.toFixed(2)}</span></div>
       </div>
 
       <label style="display:block; font-size:0.82rem; font-weight:bold; margin-bottom:6px; color:#cbd5e1;">الرصيد الجديد بالدولار ($):</label>
       <input type="number" step="any" id="new-user-balance-input" value="${currentBal.toFixed(2)}" style="width:100%; background:#050b18; border:1.5px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px 12px; color:#fff; font-size:0.95rem; outline:none; box-sizing:border-box; margin-bottom:12px;">
 
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:8px; margin-bottom:8px;">
         <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">
           <i class="fa-solid fa-check"></i> حفظ الرصيد
         </button>
@@ -399,10 +453,80 @@ window.openUserBalanceModal = function(userIndex) {
           إلغاء
         </button>
       </div>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" onclick="toggleBanAdminUser(${userIndex})" style="flex:1; background:${isBanned ? "#0284c7" : "#d97706"}; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">
+          ${isBanned ? "فك الحظر" : "حظر الحساب"}
+        </button>
+        <button type="button" onclick="deleteAdminUserAccount(${userIndex})" style="flex:1; background:#dc2626; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">
+          حذف الحساب
+        </button>
+      </div>
     </div>
   `;
 
   document.body.appendChild(modal);
+};
+
+window.toggleBanAdminUser = async function(userIndex) {
+  const users = window._loadedAdminUsers || [];
+  const targetUser = users[userIndex];
+  if (!targetUser) return;
+
+  const nextBanned = !Boolean(targetUser.banned || targetUser.isBanned || targetUser.status === "banned");
+  targetUser.banned = nextBanned;
+  targetUser.isBanned = nextBanned;
+  targetUser.status = nextBanned ? "banned" : "active";
+
+  updateUserInStorages(targetUser, (arr, idx) => {
+    arr[idx].banned = nextBanned;
+    arr[idx].isBanned = nextBanned;
+    arr[idx].status = nextBanned ? "banned" : "active";
+  });
+
+  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
+    try {
+      await firebase.firestore().collection("users").doc(String(targetUser.id)).update({
+        banned: nextBanned,
+        isBanned: nextBanned,
+        status: nextBanned ? "banned" : "active"
+      });
+    } catch (e) {}
+  }
+
+  const modalEl = document.getElementById("admin-user-balance-modal");
+  if (modalEl) modalEl.remove();
+
+  alert(nextBanned ? "🚫 تم حظر الحساب." : "✅ تم فك الحظر عن الحساب.");
+  if (typeof window.loadAdminUsers === "function") {
+    window.loadAdminUsers();
+  }
+};
+
+window.deleteAdminUserAccount = async function(userIndex) {
+  const users = window._loadedAdminUsers || [];
+  const targetUser = users[userIndex];
+  if (!targetUser) return;
+
+  if (!confirm("هل أنت متأكد من حذف هذا الحساب نهائياً؟")) return;
+
+  updateUserInStorages(targetUser, (arr, idx) => {
+    arr.splice(idx, 1);
+  });
+
+  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
+    try {
+      await firebase.firestore().collection("users").doc(String(targetUser.id)).delete();
+    } catch (e) {}
+  }
+
+  const modalEl = document.getElementById("admin-user-balance-modal");
+  if (modalEl) modalEl.remove();
+
+  alert("🗑️ تم حذف الحساب.");
+  if (typeof window.loadAdminUsers === "function") {
+    window.loadAdminUsers();
+  }
 };
 
 window.saveUpdatedUserBalance = async function(userIndex) {
@@ -422,48 +546,10 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   targetUser.balance = newBalance;
   targetUser.balanceUSD = newBalance;
 
-  if (typeof getDB === "function" && typeof setDB === "function") {
-    const dbUsers = getDB("users", []);
-    if (Array.isArray(dbUsers) && dbUsers.length) {
-      const matchIdx = dbUsers.findIndex(item =>
-        (targetUser.id && item.id === targetUser.id) ||
-        (targetUser.email && item.email === targetUser.email) ||
-        (targetUser.username && item.username === targetUser.username) ||
-        (targetUser.name && item.name === targetUser.name)
-      );
-      if (matchIdx !== -1) {
-        dbUsers[matchIdx].balance = newBalance;
-        dbUsers[matchIdx].balanceUSD = newBalance;
-        setDB("users", dbUsers);
-      }
-    }
-  }
-
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i) || "";
-    const lowerKey = key.toLowerCase();
-    if (lowerKey.includes("user") || lowerKey.includes("account") || lowerKey.includes("member") || lowerKey.includes("client")) {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(key));
-        if (Array.isArray(parsed)) {
-          let changed = false;
-          parsed.forEach(item => {
-            if (
-              (targetUser.id && item.id === targetUser.id) ||
-              (targetUser.email && item.email === targetUser.email) ||
-              (targetUser.username && item.username === targetUser.username) ||
-              (targetUser.name && item.name === targetUser.name)
-            ) {
-              item.balance = newBalance;
-              item.balanceUSD = newBalance;
-              changed = true;
-            }
-          });
-          if (changed) localStorage.setItem(key, JSON.stringify(parsed));
-        }
-      } catch (e) {}
-    }
-  }
+  updateUserInStorages(targetUser, (arr, idx) => {
+    arr[idx].balance = newBalance;
+    arr[idx].balanceUSD = newBalance;
+  });
 
   if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
     try {
