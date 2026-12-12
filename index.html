@@ -29,7 +29,7 @@
   </script>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="style.css?v=182">
+  <link rel="stylesheet" href="style.css?v=184">
 
   <style>
     .hidden,
@@ -1040,7 +1040,6 @@
               <textarea id="setting-site-banner" rows="3" placeholder="رابط الصورة الأولى&#10;رابط صورة بانر قناة الواتساب"></textarea>
             </div>
 
-            <!-- خانات تعديل صورة ووصف المعاينة (OG Tags) من لوحة التحكم مباشرة -->
             <div style="background:#070e1a; padding:14px; border-radius:12px; border:1px solid rgba(56,189,248,0.25); margin-top:15px; margin-bottom:15px;">
               <h5 style="color:#38bdf8; margin-bottom:10px; font-size:0.9rem;"><i class="fa-solid fa-share-nodes"></i> إعدادات معاينة الرابط (واتساب وتيليجرام)</h5>
               <div class="form-group">
@@ -1206,13 +1205,12 @@
   </script>
 
   <!-- ملفات السكربت -->
-  <script src="data.js?v=182"></script>
-  <script src="auth.js?v=182"></script>
-  <script src="store.js?v=182"></script>
-  <script src="admin.js?v=182"></script>
+  <script src="data.js?v=184"></script>
+  <script src="auth.js?v=184"></script>
+  <script src="store.js?v=184"></script>
+  <script src="admin.js?v=184"></script>
 
   <script>
-    // تعبئة حقول إعدادات المعاينة في نموذج الإدارة تلقائياً عند فتحها
     window.addEventListener("DOMContentLoaded", () => {
       setTimeout(() => {
         const ogImgInput = document.getElementById("setting-og-image");
@@ -1222,7 +1220,6 @@
       }, 1000);
     });
 
-    // تعديل دالة حفظ الإعدادات لتشمل حفظ صورة ووصف المعاينة
     window.handleSiteSettingsUpdate = function(e) {
       e.preventDefault();
       const siteName = document.getElementById("setting-site-name")?.value.trim() || "Mohannad kard";
@@ -1257,7 +1254,6 @@
       alert("✅ تم حفظ إعدادات المتجر ومعاينة السوشيال ميديا بنجاح!");
     };
 
-    // نظام البانرات المتحركة + فتح رابط قناة الواتساب عند النقر
     let activeBannerSlide = 0;
 
     function getActiveBannersList() {
@@ -1272,4 +1268,13 @@
       const banners = getActiveBannersList();
       const imgEl = document.getElementById("main-banner-img");
       const dotsEl = document.getElementById("main-banner-dots");
-      if (!imgE
+      if (!imgEl || banners.length === 0) return;
+
+      activeBannerSlide = (activeBannerSlide + 1) % banners.length;
+      imgEl.style.opacity = "0.35";
+      setTimeout(() => {
+        imgEl.src = banners[activeBannerSlide];
+        imgEl.style.opacity = "1";
+      }, 250);
+
+      if (dotsEl)
