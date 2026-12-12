@@ -67,7 +67,7 @@ function populateTargetCategoriesSelect() {
 
 setInterval(populateTargetCategoriesSelect, 500);
 
-// 3. البحث وجلب الخدمات من المورد الخارجي (مع تجاوز CORS)
+// 3. البحث وجلب الخدمات من المورد الخارجي
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
@@ -251,6 +251,41 @@ function findStorageItems(keywords) {
   return results;
 }
 
+function collectAllStoredUsers() {
+  const found = [];
+
+  if (typeof getDB === "function") {
+    const dbUsers = getDB("users", []);
+    if (Array.isArray(dbUsers)) found.push(...dbUsers);
+  }
+
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) || "";
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(parsed)) {
+        parsed.forEach(item => {
+          if (item && typeof item === "object" && !Array.isArray(item)) {
+            const hasUserShape =
+              ("password" in item || "pass" in item || "balance" in item || "balanceUSD" in item || "role" in item || "rank" in item || "vip" in item || "email" in item) &&
+              (item.name || item.fullname || item.username || item.email);
+            if (hasUserShape) found.push(item);
+          }
+        });
+      } else if (parsed && typeof parsed === "object") {
+        if (Array.isArray(parsed.users)) found.push(...parsed.users);
+        if (parsed.currentUser && typeof parsed.currentUser === "object") found.push(parsed.currentUser);
+        const hasSingleUserShape =
+          ("password" in parsed || "pass" in parsed || "balance" in parsed || "balanceUSD" in parsed || "role" in parsed || "rank" in parsed) &&
+          (parsed.name || parsed.fullname || parsed.username || parsed.email);
+        if (hasSingleUserShape) found.push(parsed);
+      }
+    } catch (e) {}
+  }
+
+  return found;
+}
+
 window.loadAdminProductsTable = async function() {
   const tbody = document.getElementById("admin-products-table");
   if (!tbody) return;
@@ -316,22 +351,29 @@ window.loadAdminUsers = async function() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
 
-  let users = typeof getDB === "function" ? (getDB("users", []) || []) : [];
-  if (!Array.isArray(users) || !users.length) {
-    users = findStorageItems(["user", "account", "member", "client"]);
-  }
+  const allCollected = collectAllStoredUsers();
 
-  if (!users.length && typeof firebase !== "undefined" && firebase.firestore) {
+  if (typeof firebase !== "undefined" && firebase.firestore) {
     try {
       const snap = await firebase.firestore().collection("users").get();
-      snap.forEach(doc => users.push({ id: doc.id, ...doc.data() }));
+      snap.forEach(doc => allCollected.push({ id: doc.id, ...doc.data() }));
     } catch (e) {}
   }
 
+  const map = new Map();
+  allCollected.forEach(u => {
+    const k = String(u.id || u.uid || u.email || u.username || u.name || u.fullname || "").trim().toLowerCase();
+    if (k) {
+      const prev = map.get(k) || {};
+      map.set(k, { ...prev, ...u });
+    }
+  });
+
+  const users = Array.from(map.values());
   window._loadedAdminUsers = users;
 
   if (!users.length) {
-    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون محفوظون في التخزين حالياً.</div>`;
+    usersList.innerHTML = `<div style="color:#94a3b8; text-align:center; padding:16px; background:#0c1527; border-radius:12px;">لا يوجد مستخدمون محفوظون حالياً.</div>`;
     return;
   }
 
@@ -351,7 +393,6 @@ window.loadAdminUsers = async function() {
   }).join("");
 };
 
-// مساعد لتحديث بيانات المستخدم في قاعدة البيانات والتخزين المحلي
 function updateUserInStorages(targetUser, mutatorFn) {
   if (typeof getDB === "function" && typeof setDB === "function") {
     const dbUsers = getDB("users", []);
@@ -371,28 +412,26 @@ function updateUserInStorages(targetUser, mutatorFn) {
 
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i) || "";
-    const lowerKey = key.toLowerCase();
-    if (lowerKey.includes("user") || lowerKey.includes("account") || lowerKey.includes("member") || lowerKey.includes("client")) {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(key));
-        if (Array.isArray(parsed)) {
-          let changed = false;
-          for (let j = parsed.length - 1; j >= 0; j--) {
-            const item = parsed[j];
-            if (
-              (targetUser.id && item.id === targetUser.id) ||
-              (targetUser.email && item.email === targetUser.email) ||
-              (targetUser.username && item.username === targetUser.username) ||
-              (targetUser.name && item.name === targetUser.name)
-            ) {
-              mutatorFn(parsed, j);
-              changed = true;
-            }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(parsed)) {
+        let changed = false;
+        for (let j = parsed.length - 1; j >= 0; j--) {
+          const item = parsed[j];
+          if (
+            item && typeof item === "object" &&
+            ((targetUser.id && item.id === targetUser.id) ||
+            (targetUser.email && item.email === targetUser.email) ||
+            (targetUser.username && item.username === targetUser.username) ||
+            (targetUser.name && item.name === targetUser.name))
+          ) {
+            mutatorFn(parsed, j);
+            changed = true;
           }
-          if (changed) localStorage.setItem(key, JSON.stringify(parsed));
         }
-      } catch (e) {}
-    }
+        if (changed) localStorage.setItem(key, JSON.stringify(parsed));
+      }
+    } catch (e) {}
   }
 }
 
@@ -412,7 +451,7 @@ window.openUserBalanceModal = function(userIndex) {
   const displayPhone = u.whatsapp || u.phone || "غير مضاف";
   const displayPassword = u.password || u.pass || u.pwd || "غير متوفرة";
   const rawCreated = u.createdAt || u.created_at || u.date || u.joinDate || u.registeredAt || "";
-  const displayCreated = rawCreated ? new Date(rawCreated).toLocaleString("ar") || String(rawCreated) : "غير مسجل";
+  const displayCreated = rawCreated ? (new Date(rawCreated).toLocaleString("ar") || String(rawCreated)) : "غير مسجل";
   const isBanned = Boolean(u.banned || u.isBanned || u.status === "banned");
 
   const modal = document.createElement("div");
@@ -618,7 +657,22 @@ if (usersObserverTarget && typeof MutationObserver !== "undefined") {
 
 setInterval(syncViewAccountButtons, 500);
 
-// 9. تفعيل الأزرار والتبويبات عند النقر
+// 9. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
+const _origLocalSetItem = localStorage.setItem.bind(localStorage);
+localStorage.setItem = function(k, v) {
+  _origLocalSetItem(k, v);
+  const usersSection = document.getElementById("sec-users");
+  if (usersSection && !usersSection.classList.contains("hidden")) {
+    clearTimeout(window._usersAutoSyncTimer);
+    window._usersAutoSyncTimer = setTimeout(() => {
+      if (typeof window.loadAdminUsers === "function") {
+        window.loadAdminUsers();
+      }
+    }, 200);
+  }
+};
+
+// 10. تفعيل الأزرار والتبويبات عند النقر
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
@@ -645,121 +699,12 @@ document.addEventListener("click", function(e) {
     setTimeout(() => window.loadAdminUsers(), 50);
   }
 });
-// ==========================================
-// تحديث قائمة المستخدمين تلقائياً عند إنشاء حساب جديد
-// ==========================================
 
-(function enableAutoSyncNewUsers() {
-  const originalLoadUsers = window.loadAdminUsers;
-
-  window.loadAdminUsers = async function() {
-    if (typeof originalLoadUsers === "function") {
-      await originalLoadUsers();
-    }
-
-    const usersList = document.getElementById("admin-users-list");
-    if (!usersList) return;
-
-    // جمع أي مستخدمين إضافيين من مفاتيح localStorage غير المغطاة
-    const extraUsers = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || "";
-      const lower = key.toLowerCase();
-      if (
-        lower.includes("user") ||
-        lower.includes("account") ||
-        lower.includes("member") ||
-        lower.includes("client") ||
-        lower.includes("auth") ||
-        lower.includes("register") ||
-        lower.includes("profile")
-      ) {
-        try {
-          const val = JSON.parse(localStorage.getItem(key));
-          if (Array.isArray(val)) {
-            val.forEach(item => {
-              if (item && typeof item === "object" && (item.name || item.fullname || item.username || item.email || item.phone || item.whatsapp)) {
-                extraUsers.push(item);
-              }
-            });
-          } else if (val && typeof val === "object") {
-            if (val.user && typeof val.user === "object") extraUsers.push(val.user);
-            if (val.currentUser && typeof val.currentUser === "object") extraUsers.push(val.currentUser);
-            if (val.name || val.fullname || val.username || val.email) {
-              extraUsers.push(val);
-            }
-          }
-        } catch (e) {}
-      }
-    }
-
-    const currentLoaded = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
-    const mergedMap = new Map();
-
-    const makeKey = (u) => {
-      const idPart = (u.id || u.uid || "").toString().trim().toLowerCase();
-      const mailPart = (u.email || "").toString().trim().toLowerCase();
-      const userPart = (u.username || "").toString().trim().toLowerCase();
-      const namePart = (u.name || u.fullname || "").toString().trim().toLowerCase();
-      return idPart || mailPart || userPart || namePart || JSON.stringify(u);
-    };
-
-    currentLoaded.forEach(u => mergedMap.set(makeKey(u), u));
-    extraUsers.forEach(u => {
-      const k = makeKey(u);
-      if (!mergedMap.has(k)) {
-        mergedMap.set(k, u);
-      }
-    });
-
-    const mergedUsers = Array.from(mergedMap.values());
-    window._loadedAdminUsers = mergedUsers;
-
-    if (mergedUsers.length) {
-      usersList.innerHTML = mergedUsers.map((u, idx) => {
-        const isBanned = Boolean(u.banned || u.isBanned || u.status === "banned");
-        const nameTxt = u.name || u.fullname || u.username || u.email || "مستخدم";
-        const roleTxt = u.role || u.rank || u.vip || "عضو";
-        const balNum = parseFloat(u.balance ?? u.balanceUSD ?? 0);
-        const balTxt = isNaN(balNum) ? "0.00" : balNum.toFixed(2);
-
-        return `
-          <div style="background:#0c1527; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid ${isBanned ? "rgba(239,68,68,0.45)" : "rgba(56,189,248,0.2)"}; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-            <div>
-              <div style="font-weight:bold; color:#fff;">${nameTxt} ${isBanned ? '<span style="color:#ef4444; font-size:0.75rem;">(محظور)</span>' : ""}</div>
-              <div style="font-size:0.8rem; color:#38bdf8; margin-top:4px;">المستوى: ${roleTxt} | الرصيد: $${balTxt}</div>
-            </div>
-            <button type="button" class="view-acc-btn" onclick="openUserBalanceModal(${idx})" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;">
-              عرض الحساب
-            </button>
-          </div>
-        `;
-      }).join("");
-    }
-  };
-
-  // مراقبة أي تعديل على localStorage لتحديث القائمة إذا كانت لوحة الأدمن مفتوحة
-  const origSetItem = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = function(k, v) {
-    origSetItem(k, v);
-    const adminWrapper = document.getElementById("admin-wrapper");
-    if (adminWrapper && !adminWrapper.classList.contains("hidden")) {
-      clearTimeout(window._adminUsersRefreshTimer);
-      window._adminUsersRefreshTimer = setTimeout(() => {
-        if (typeof window.loadAdminUsers === "function") {
-          window.loadAdminUsers();
-        }
-      }, 200);
-    }
-  };
-})();
-// ==========================================
-// ضمان وجود وتفعيل حساب الأدمن تلقائياً
-// ==========================================
-
-(function ensureAdminAccountExists() {
-  const ADMIN_USER = "Mohannad"; // اسم مستخدم الأدمن
-  const ADMIN_PASS = "123456";   // غيّر كلمة المرور هنا إلى كلمة السر التي تريدها
+// 11. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
+(function ensureAdminAccountAndOverride() {
+  const ADMIN_USER = "Mohannad";
+  const ADMIN_PASS = "123456";
+  const ADMIN_NAMES = ["mohannad", "admin", "mohannad kard"];
 
   function seedAdminUser() {
     let users = [];
@@ -784,7 +729,7 @@ document.addEventListener("click", function(e) {
     );
 
     if (!exists) {
-      const adminObj = {
+      users.unshift({
         id: "admin_mohannad",
         name: ADMIN_USER,
         username: ADMIN_USER,
@@ -795,35 +740,19 @@ document.addEventListener("click", function(e) {
         balance: 0,
         balanceUSD: 0,
         createdAt: new Date().toISOString()
-      };
-      users.unshift(adminObj);
+      });
       if (typeof setDB === "function") setDB("users", users);
-      localStorage.setItem("users", JSON.stringify(users));
+      _origLocalSetItem("users", JSON.stringify(users));
     }
   }
 
-  seedAdminUser();
-  setInterval(seedAdminUser, 1500);
-})();
-// ==========================================
-// توحيد كلمة مرور حساب الإدارة (Mohannad / 123456)
-// ==========================================
-
-(function syncAdminLoginOverride() {
-  const ADMIN_NAMES = ["mohannad", "admin", "mohannad kard"];
-  const ADMIN_PASS = "123456";
-
   function forceAdminCredsInStorage() {
-    const keysToCheck = [];
     for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k) keysToCheck.push(k);
-    }
-
-    keysToCheck.forEach(key => {
+      const key = localStorage.key(i);
+      if (!key) continue;
       try {
         const raw = localStorage.getItem(key);
-        if (!raw) return;
+        if (!raw) continue;
         const parsed = JSON.parse(raw);
 
         const patchUserObj = (obj) => {
@@ -854,23 +783,26 @@ document.addEventListener("click", function(e) {
         }
 
         if (changed) {
-          localStorage.setItem(key, JSON.stringify(parsed));
+          _origLocalSetItem(key, JSON.stringify(parsed));
         }
       } catch (e) {}
-    });
+    }
   }
 
+  seedAdminUser();
   forceAdminCredsInStorage();
-  setInterval(forceAdminCredsInStorage, 1000);
+  setInterval(() => {
+    seedAdminUser();
+    forceAdminCredsInStorage();
+  }, 1500);
 
-  // اعتراض نافذة التنبيه إذا ظهرت رسالة خطأ كلمة مرور الإدارة عند إدخال 123456
   const origAlert = window.alert.bind(window);
   window.alert = function(msg) {
     const text = String(msg || "");
     if (text.includes("كلمة المرور غير صحيحة لحساب الإدارة")) {
       const inputs = Array.from(document.querySelectorAll("input"));
       const passInput = inputs.find(inp => inp.type === "password");
-      const userInput = inputs.find(inp => inp.type !== "password" && (inp.placeholder || "").includes("المستخدم") || (inp.type === "text"));
+      const userInput = inputs.find(inp => inp.type !== "password" && ((inp.placeholder || "").includes("المستخدم") || inp.type === "text"));
 
       const enteredUser = (userInput && userInput.value ? userInput.value.trim().toLowerCase() : "");
       const enteredPass = (passInput && passInput.value ? passInput.value.trim() : "");
@@ -886,16 +818,13 @@ document.addEventListener("click", function(e) {
     return origAlert(msg);
   };
 })();
-// ==========================================
-// منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
-// ==========================================
 
+// 12. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
 (function enforceBannedAccountLock() {
   function isCurrentUserBanned() {
     const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
     const currentName = (document.getElementById("side-user-name")?.innerText || "").trim().toLowerCase();
 
-    // التحقق من المستخدم الحالي إن وُجد في القائمة المحملة
     if (currentName && currentName !== "زائر") {
       const matched = users.find(u =>
         u && (
@@ -909,7 +838,6 @@ document.addEventListener("click", function(e) {
       }
     }
 
-    // التحقق من وجود أي علامة حظر في التخزين المحلي للحساب النشط
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i) || "";
       try {
@@ -934,7 +862,6 @@ document.addEventListener("click", function(e) {
     alert("🚫 هذا الحساب محظور ولا يمكنه إتمام العمليات أو استخدام هذه الميزة. يرجى التواصل مع الإدارة.");
   }
 
-  // منع فتح نافذة الإيداع إذا كان الحساب محظوراً
   const origOpenDeposit = window.openDepositModal;
   if (typeof origOpenDeposit === "function") {
     window.openDepositModal = function(...args) {
@@ -946,14 +873,12 @@ document.addEventListener("click", function(e) {
     };
   }
 
-  // منع إرسال طلبات الإيداع أو النقر على أزرار الشراء/الطلب للحساب المحظور
   document.addEventListener("click", function(e) {
     if (!isCurrentUserBanned()) return;
 
     const target = e.target;
     if (!target) return;
 
-    // السماح للأدمن بالعمل داخل لوحة التحكم إذا كانت مفتوحة
     const adminWrapper = document.getElementById("admin-wrapper");
     if (adminWrapper && !adminWrapper.classList.contains("hidden") && adminWrapper.contains(target)) {
       return;
