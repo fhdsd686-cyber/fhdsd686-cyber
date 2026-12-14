@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل - لوحة التحكم وخدمات المورد
+// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات المباشر
 // ==========================================
 
 // 1. فتح وإغلاق لوحة التحكم
@@ -67,13 +67,28 @@ function populateTargetCategoriesSelect() {
 
 setInterval(populateTargetCategoriesSelect, 500);
 
-// 3. البحث وجلب الخدمات من المورد الخارجي عبر Cloudflare Worker
+// عرض قائمة المنتجات داخل حاوية النتائج
+function renderSupplierProductsList(container, products) {
+  container.innerHTML = products.map(prod => `
+    <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:bold; color:#fff; margin-bottom:4px;">${prod.name || prod.title || "خدمة بدون اسم"}</div>
+        <div style="font-size:0.8rem; color:#38bdf8;">السعر: $${prod.price || prod.rate || prod.cost || "0.00"}</div>
+      </div>
+      <button type="button" onclick="importSingleProductToStore('${encodeURIComponent(JSON.stringify(prod))}')" style="background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">
+        إضافة للمتجر
+      </button>
+    </div>
+  `).join("");
+}
+
+// 3. البحث وجلب الخدمات من المورد (محاولة الـ Worker ثم المسار المباشر)
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
   if (!container) return;
 
-  container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري الاتصال بالمورد عبر الخادم الوسيط...</div>`;
+  container.innerHTML = `<div style="color:#38bdf8; text-align:center; padding:15px;">⏳ جاري جلب الخدمات من المورد...</div>`;
 
   const urlInput = document.getElementById("supplier-api-url") || document.getElementById("gateway-api-endpoint");
   const tokenInput = document.getElementById("supplier-api-key") || document.getElementById("gateway-secret-token");
@@ -97,61 +112,63 @@ window.searchSupplierCatalog = async function() {
 
   const workerProxy = `https://rapid-dew-4b71.fhdsd686.workers.dev?url=${encodeURIComponent(apiUrl)}&token=${encodeURIComponent(apiToken)}`;
 
+  let data = null;
+  let fetchedSuccessfully = false;
+
+  // أولاً: محاولة عبر Worker
   try {
     const response = await fetch(workerProxy, { method: "GET" });
     const rawText = await response.text();
-    let data = null;
+    const parsed = JSON.parse(rawText);
+    if (response.ok && parsed && !parsed.error) {
+      data = parsed;
+      fetchedSuccessfully = true;
+    }
+  } catch (e) {}
 
+  // ثانياً: محاولة مباشرة إذا لم ينجح الـ Worker
+  if (!fetchedSuccessfully) {
     try {
-      data = JSON.parse(rawText);
-    } catch (e) {
-      container.innerHTML = `<div style="color:#ef4444; text-align:center; padding:15px;">❌ المورد أرجع استجابة غير صالحة (ليست JSON). تأكد من رابط الـ API.</div>`;
-      return;
-    }
+      const directUrl = apiToken
+        ? `${apiUrl}${apiUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(apiToken)}`
+        : apiUrl;
+      const directRes = await fetch(directUrl, { method: "GET" });
+      if (directRes.ok) {
+        const directParsed = await directRes.json();
+        if (directParsed && !directParsed.error) {
+          data = directParsed;
+          fetchedSuccessfully = true;
+        }
+      }
+    } catch (e) {}
+  }
 
-    if (!response.ok || data.error) {
-      container.innerHTML = `
-        <div style="color:#ef4444; text-align:center; padding:15px; background:#0c1527; border-radius:12px; border:1px solid rgba(239,68,68,0.3);">
-          ❌ رفض المورد الطلب (رمز ${data.status || response.status}).<br>
-          <span style="font-size:0.78rem; color:#94a3b8;">تأكد من تفعيل "السماح لكل الآيبيات" في حساب المورد وصحة التوكن.</span>
-        </div>`;
-      return;
-    }
-
-    let products = Array.isArray(data)
-      ? data
-      : (data.products || data.data?.products || data.data || data.services || []);
-
-    if (!Array.isArray(products)) {
-      products = [];
-    }
-
-    if (keyword) {
-      products = products.filter(p => (p.name || p.title || "").toLowerCase().includes(keyword));
-    }
-
-    if (!products.length) {
-      container.innerHTML = `<div style="color:#fbbf24; text-align:center; padding:15px;">⚠️ تم الاتصال بنجاح، لكن لا توجد منتجات مطابقة لبحثك.</div>`;
-      return;
-    }
-
-    container.innerHTML = products.map(prod => `
-      <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
-        <div>
-          <div style="font-weight:bold; color:#fff; margin-bottom:4px;">${prod.name || prod.title || "خدمة بدون اسم"}</div>
-          <div style="font-size:0.8rem; color:#38bdf8;">السعر: $${prod.price || prod.rate || prod.cost || "0.00"}</div>
-        </div>
-        <button type="button" onclick="importSingleProductToStore('${encodeURIComponent(JSON.stringify(prod))}')" style="background:#10b981; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-weight:bold; cursor:pointer;">
-          إضافة للمتجر
-        </button>
-      </div>
-    `).join("");
-  } catch (err) {
+  if (!fetchedSuccessfully || !data) {
     container.innerHTML = `
       <div style="color:#ef4444; text-align:center; padding:15px; background:#0c1527; border-radius:12px; border:1px solid rgba(239,68,68,0.3);">
-        ❌ تعذر الاتصال بالخادم الوسيط (Worker). تأكد من تحديث كود Cloudflare Worker ونشره (Deploy).
+        ❌ تعذر جلب الخدمات حالياً من المورد (تأكد من طريقة إرسال التوكن في توثيق API المورد أو جرّب إضافة منتج يدوياً).
       </div>`;
+    return;
   }
+
+  let products = Array.isArray(data)
+    ? data
+    : (data.products || data.data?.products || data.data || data.services || []);
+
+  if (!Array.isArray(products)) {
+    products = [];
+  }
+
+  if (keyword) {
+    products = products.filter(p => (p.name || p.title || "").toLowerCase().includes(keyword));
+  }
+
+  if (!products.length) {
+    container.innerHTML = `<div style="color:#fbbf24; text-align:center; padding:15px;">⚠️ تم الاتصال بنجاح، لكن لا توجد منتجات مطابقة لبحثك.</div>`;
+    return;
+  }
+
+  renderSupplierProductsList(container, products);
 };
 
 window.fetchFromExternalSupplierAPI = function() {
