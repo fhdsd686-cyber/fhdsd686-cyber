@@ -1,4 +1,58 @@
 // ==========================================
+// إصلاح فوري ومضمون لفتح وإغلاق لوحة التحكم
+// ==========================================
+
+window.openAdminPanel = function() {
+  const adminWrapper =
+    document.getElementById("admin-wrapper") ||
+    document.querySelector("[id*='admin-panel'], [id*='adminModal'], [class*='admin-wrapper'], [class*='admin-panel']");
+
+  if (adminWrapper) {
+    adminWrapper.classList.remove("hidden", "hide", "d-none");
+    adminWrapper.style.setProperty("display", "block", "important");
+    adminWrapper.style.setProperty("visibility", "visible", "important");
+    adminWrapper.style.setProperty("opacity", "1", "important");
+    adminWrapper.style.setProperty("z-index", "999999", "important");
+  }
+};
+
+window.closeAdminPanel = function() {
+  const adminWrapper =
+    document.getElementById("admin-wrapper") ||
+    document.querySelector("[id*='admin-panel'], [id*='adminModal'], [class*='admin-wrapper'], [class*='admin-panel']");
+
+  if (adminWrapper) {
+    adminWrapper.classList.add("hidden");
+    adminWrapper.style.setProperty("display", "none", "important");
+  }
+};
+
+document.addEventListener("click", function(e) {
+  const target = e.target;
+  if (!target) return;
+
+  const btn = target.closest("button, a, div, span");
+  const txt = ((btn && btn.textContent) || target.textContent || "").trim();
+  const idOrClass = (((btn && (btn.id || btn.className)) || target.id || target.className || "") + "").toLowerCase();
+
+  if (
+    txt === "admin" ||
+    txt.includes("لوحة الإدارة") ||
+    txt.includes("لوحة التحكم") ||
+    idOrClass.includes("open-admin") ||
+    idOrClass.includes("admin-btn")
+  ) {
+    window.openAdminPanel();
+  }
+
+  if (txt.includes("خروج من الإدارة") || txt.includes("إغلاق")) {
+    const adminWrapper = document.getElementById("admin-wrapper");
+    if (adminWrapper && adminWrapper.contains(target)) {
+      window.closeAdminPanel();
+    }
+  }
+}, true);
+// ==========================================
 // ملف admin.js الكامل - لوحة التحكم وجلب المنتجات وقسم الرصيد
 // ==========================================
 
