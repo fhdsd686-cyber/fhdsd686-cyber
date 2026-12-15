@@ -945,3 +945,156 @@ document.addEventListener("click", function(e) {
   setInterval(cleanMtnDisplay, 500);
   document.addEventListener("DOMContentLoaded", cleanMtnDisplay);
 })();
+// ==========================================
+// فرض عرض الباقات (بدون حقل كمية) + أزرار شراء وإلغاء
+// ==========================================
+
+(function forceShamsRechargePackages() {
+  const PACKAGES = {
+    mtn: [
+      { amt: 10, syp: 10.93 },
+      { amt: 12, syp: 13.08 },
+      { amt: 15, syp: 16.35 },
+      { amt: 20, syp: 21.80 },
+      { amt: 25, syp: 27.25 },
+      { amt: 30, syp: 32.70 },
+      { amt: 4500, syp: 4905.00 },
+      { amt: 4800, syp: 5232.00 },
+      { amt: 5000, syp: 5450.00 }
+    ],
+    syriatel: [
+      { amt: 1.92, syp: 2.065 },
+      { amt: 2.88, syp: 3.097 },
+      { amt: 3.84, syp: 4.130 },
+      { amt: 4.8, syp: 5.162 },
+      { amt: 5.76, syp: 6.195 },
+      { amt: 9.61, syp: 10.336 },
+      { amt: 20.19, syp: 21.714 },
+      { amt: 62.5, syp: 67.219 },
+      { amt: 192.3, syp: 206.780 }
+    ]
+  };
+
+  function cleanAmount(val, isMtn) {
+    const num = parseFloat(val);
+    if (isNaN(num)) return "0";
+    if (isMtn) return String(Math.trunc(num));
+    return Number(num.toFixed(2)).toString();
+  }
+
+  function applyChanges() {
+    const bodyText = document.body ? document.body.innerText : "";
+    const hasBalanceForm = bodyText.includes("رقم الهاتف") || bodyText.includes("اختر الباقة") || bodyText.includes("السعر المطلوب");
+    if (!hasBalanceForm) return;
+
+    const isSyriatel = bodyText.toLowerCase().includes("syriatel") || bodyText.includes("سيريتل");
+    const isMtn = !isSyriatel;
+    const list = isSyriatel ? PACKAGES.syriatel : PACKAGES.mtn;
+
+    // 1. إخفاء حقل الكمية المطلوبة
+    document.querySelectorAll("input, label, div, span, p").forEach(el => {
+      const txt = (el.textContent || "").trim();
+      const isQtyLabel = txt.includes("الكمية المطلوبة");
+      const isQtyInput = el.tagName === "INPUT" && (
+        el.type === "number" ||
+        (el.id || "").toLowerCase().includes("qty") ||
+        (el.name || "").toLowerCase().includes("qty") ||
+        (el.placeholder || "").includes("كمية")
+      );
+
+      if (isQtyLabel || isQtyInput) {
+        const container = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
+        if (container && !container.querySelector("select")) {
+          container.style.setProperty("display", "none", "important");
+        } else if (el.tagName === "INPUT") {
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+
+    // 2. تحديث قائمة الباقات وحساب السعر
+    const selects = Array.from(document.querySelectorAll("select"));
+    selects.forEach(sel => {
+      if (sel.dataset.shamsPkgApplied === "1") return;
+      const sampleText = Array.from(sel.options).map(o => o.text).join(" ");
+      if (sampleText.includes("للوحدة") || sampleText.includes("MTN") || sampleText.includes("Syriatel") || sel.options.length > 0) {
+        sel.dataset.shamsPkgApplied = "1";
+        sel.innerHTML = list.map((item, i) => {
+          const amtText = cleanAmount(item.amt, isMtn);
+          const priceText = isSyriatel ? item.syp.toFixed(3) : item.syp.toFixed(2);
+          return `<option value="${amtText}" data-syp="${item.syp}" ${i === 0 ? "selected" : ""}>باقة ${amtText} (${priceText} ل.س)</option>`;
+        }).join("");
+
+        const syncPrice = () => {
+          const opt = sel.options[sel.selectedIndex];
+          if (!opt) return;
+          const sypVal = parseFloat(opt.getAttribute("data-syp") || "0");
+          const formattedPrice = isSyriatel ? sypVal.toFixed(3) : sypVal.toFixed(2);
+
+          Array.from(document.querySelectorAll("*")).forEach(node => {
+            if (node.children.length === 0) {
+              const t = (node.textContent || "").trim();
+              if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && !t.includes("4346.98")) {
+                node.textContent = `${formattedPrice} ل.س`;
+              }
+            }
+          });
+        };
+
+        sel.addEventListener("change", syncPrice);
+        syncPrice();
+      }
+    });
+
+    // 3. تحويل زر التأكيد إلى "شراء" وإضافة زر "إلغاء" بجانبه أو أسفله
+    const btns = Array.from(document.querySelectorAll("button, input[type='submit']"));
+    const confirmBtn = btns.find(b => {
+      const t = ((b.textContent || b.value || "")).trim();
+      return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري");
+    });
+
+    if (confirmBtn && confirmBtn.dataset.shamsActionReady !== "1") {
+      confirmBtn.dataset.shamsActionReady = "1";
+      if (confirmBtn.tagName === "INPUT") {
+        confirmBtn.value = "شراء";
+      } else {
+        confirmBtn.textContent = "شراء";
+      }
+      confirmBtn.style.setProperty("background", "#eab308", "important");
+      confirmBtn.style.setProperty("color", "#09090b", "important");
+      confirmBtn.style.setProperty("font-weight", "800", "important");
+
+      if (!document.getElementById("shams-cancel-btn-forced")) {
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.id = "shams-cancel-btn-forced";
+        cancelBtn.textContent = "إلغاء";
+        cancelBtn.style.cssText = `
+          display: block;
+          width: 100%;
+          margin-top: 10px;
+          padding: 11px 16px;
+          border-radius: 12px;
+          background: transparent;
+          border: 1.5px solid #ef4444;
+          color: #f87171;
+          font-weight: 800;
+          font-size: 0.95rem;
+          cursor: pointer;
+        `;
+        cancelBtn.addEventListener("click", () => {
+          const backBtn = Array.from(document.querySelectorAll("a, button")).find(el =>
+            (el.textContent || "").includes("رجوع للأقسام") || (el.textContent || "").includes("رجوع")
+          );
+          if (backBtn) backBtn.click();
+          else history.back();
+        });
+
+        confirmBtn.insertAdjacentElement("afterend", cancelBtn);
+      }
+    }
+  }
+
+  setInterval(applyChanges, 400);
+  document.addEventListener("DOMContentLoaded", applyChanges);
+})();
