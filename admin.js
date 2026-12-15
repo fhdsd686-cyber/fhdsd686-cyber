@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل والمصحح - لوحة التحكم والأقسام والمنتجات والرصيد
+// ملف admin.js الكامل - لوحة التحكم والأقسام والمنتجات والرصيد
 // ==========================================
 
 (function () {
@@ -34,12 +34,8 @@
     wrapper.style.setProperty("opacity", "1", "important");
     wrapper.style.setProperty("z-index", "999999", "important");
 
-    if (typeof window.populateCategoryTypeSelect === "function") {
-      window.populateCategoryTypeSelect();
-    }
-    if (typeof window.populateTargetCategoriesSelect === "function") {
-      window.populateTargetCategoriesSelect();
-    }
+    window.populateCategoryTypeSelect();
+    window.populateTargetCategoriesSelect();
   };
 
   window.closeAdminPanel = function () {
@@ -80,7 +76,7 @@
     }
   };
 
-  // 3. تجميع الأقسام (الافتراضية + المضافة من الإدارة)
+  // 3. تجميع الأقسام
   window.getAllStoreCategories = function () {
     const defaults = [
       { id: "1", name: "قسم الاشتراكات", type: "main", typeLabel: "قسم رئيسي", image: "" },
@@ -141,7 +137,6 @@
     });
   };
 
-  // تعبئة قائمة الأقسام المستهدفة عند جلب المنتجات من المورد
   window.populateTargetCategoriesSelect = function () {
     const select = document.getElementById("supplier-target-category");
     if (!select) return;
@@ -153,7 +148,7 @@
     }
   };
 
-  // 5. حفظ قسم جديد وإظهاره في الجداول والواجهة
+  // 5. حفظ قسم جديد
   function saveNewCategoryFromForm(sourceBtn) {
     const scope = (sourceBtn && sourceBtn.closest("section, form, .card, .panel, #sec-categories")) || document.body;
     const textInputs = Array.from(scope.querySelectorAll("input[type='text'], input[type='url'], input:not([type])"));
@@ -194,8 +189,7 @@
 
     window.populateTargetCategoriesSelect();
     window.loadAdminCategories();
-    window.syncAddedItemsToStorefront();
-    alert(`✅ تم إضافة القسم "${catName}" (${catTypeLabel}) وسيظهر في المتجر.`);
+    alert(`✅ تم إضافة القسم "${catName}" (${catTypeLabel}) بنجاح.`);
     return true;
   }
 
@@ -348,7 +342,6 @@
       }
       origLocalSetItem("products", JSON.stringify(products));
       window.loadAdminProductsTable();
-      window.syncAddedItemsToStorefront();
       alert(`✅ تم إضافة "${newProduct.name}" إلى قسم "${categoryName}"!`);
     } catch (e) {
       alert("⚠️ حدث خطأ أثناء إضافة المنتج.");
@@ -778,121 +771,68 @@
     }
   }
 
-  // 10. إظهار الأقسام والمنتجات المضافة في واجهة المتجر
-  window.syncAddedItemsToStorefront = function () {
+  // 10. تنظيف أي بطاقات مكررة أو في غير مكانها، وإظهار Syriatel فقط في قسم الرصيد السوري
+  window.syncStorefrontCleanly = function () {
     const bodyText = (document.body && document.body.innerText) || "";
     if (bodyText.includes("لوحة إدارة النظام")) return;
 
-    const mtnCard = Array.from(document.querySelectorAll("div, a, button, li")).find(el => {
-      const txt = (el.textContent || "").trim();
-      return txt === "رصيد MTN" && el.offsetParent !== null && el.children.length <= 4;
+    // إزالة أي بطاقات محقونة مكررة
+    document.querySelectorAll("[id^='injected-'], #syriatel-injected-card").forEach(el => {
+      if (el.id !== "syriatel-injected-card") el.remove();
     });
-    const gridContainer = mtnCard ? mtnCard.parentElement : null;
-    if (!gridContainer) return;
 
-    // إظهار رصيد Syriatel داخل قسم خدمات الرصيد السوري
-    if (
-      bodyText.includes("قسم خدمات الرصيد السوري") &&
-      bodyText.includes("رصيد MTN") &&
-      !bodyText.includes("رصيد Syriatel") &&
-      !gridContainer.querySelector("#syriatel-injected-card")
-    ) {
-      const syrCard = mtnCard.cloneNode(true);
-      syrCard.id = "syriatel-injected-card";
-      syrCard.style.cursor = "pointer";
+    const isBalanceSection = bodyText.includes("قسم خدمات الرصيد السوري") && !bodyText.includes("قسم الاشتراكات") && !bodyText.includes("خدمات السوشيال ميديا");
+    const syrCardExisting = document.getElementById("syriatel-injected-card");
 
-      Array.from(syrCard.querySelectorAll("*")).forEach(node => {
-        if (node.children.length === 0 && (node.textContent || "").includes("رصيد MTN")) {
-          node.textContent = "رصيد Syriatel";
-        }
-      });
-
-      syrCard.querySelectorAll("img").forEach(img => {
-        const box = document.createElement("div");
-        box.style.cssText = `
-          width: 100%; aspect-ratio: 1 / 1; border-radius: 16px;
-          background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #450a0a 100%);
-          border: 2px solid rgba(248, 113, 113, 0.7);
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          color: #fff; font-weight: 800; text-align: center; padding: 8px; box-sizing: border-box;
-        `;
-        box.innerHTML = `<div style="font-size:1.1rem;">Syriatel</div><div style="font-size:0.75rem; opacity:0.9; margin-top:4px;">رصيد وحدات</div>`;
-        img.replaceWith(box);
-      });
-
-      syrCard.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof window.openBalanceRechargeModal === "function") {
-          window.openBalanceRechargeModal("syriatel");
-        }
-      });
-
-      gridContainer.appendChild(syrCard);
+    if (!isBalanceSection && syrCardExisting) {
+      syrCardExisting.remove();
     }
 
-    // إظهار الأقسام الجديدة المضافة من الإدارة
-    const customCats = safeParse(localStorage.getItem("custom_categories"), []);
-    if (Array.isArray(customCats)) {
-      customCats.forEach((cat, idx) => {
-        if (!cat || !cat.name) return;
-        const id = "injected-cat-" + (cat.id || idx);
-        if (document.getElementById(id)) return;
-        const exists = Array.from(gridContainer.children).some(ch => (ch.textContent || "").trim() === String(cat.name).trim());
-        if (exists) return;
+    if (isBalanceSection && !document.getElementById("syriatel-injected-card")) {
+      const mtnCard = Array.from(document.querySelectorAll("div, a, button, li")).find(el => {
+        const txt = (el.textContent || "").trim();
+        return txt === "رصيد MTN" && el.offsetParent !== null && el.children.length <= 4;
+      });
+      const container = mtnCard ? mtnCard.parentElement : null;
 
-        const card = mtnCard.cloneNode(true);
-        card.id = id;
-        card.style.cursor = "pointer";
-        Array.from(card.querySelectorAll("*")).forEach(node => {
-          if (node.children.length === 0 && (node.textContent || "").trim() === "رصيد MTN") {
-            node.textContent = cat.name;
+      if (mtnCard && container) {
+        const syrCard = mtnCard.cloneNode(true);
+        syrCard.id = "syriatel-injected-card";
+        syrCard.style.cursor = "pointer";
+
+        Array.from(syrCard.querySelectorAll("*")).forEach(node => {
+          if (node.children.length === 0 && (node.textContent || "").includes("رصيد MTN")) {
+            node.textContent = "رصيد Syriatel";
           }
         });
-        card.addEventListener("click", function (e) {
+
+        syrCard.querySelectorAll("img").forEach(img => {
+          const box = document.createElement("div");
+          box.style.cssText = `
+            width: 100%; aspect-ratio: 1 / 1; border-radius: 16px;
+            background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #450a0a 100%);
+            border: 2px solid rgba(248, 113, 113, 0.7);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #fff; font-weight: 800; text-align: center; padding: 8px; box-sizing: border-box;
+          `;
+          box.innerHTML = `<div style="font-size:1.1rem;">Syriatel</div><div style="font-size:0.75rem; opacity:0.9; margin-top:4px;">رصيد وحدات</div>`;
+          img.replaceWith(box);
+        });
+
+        syrCard.addEventListener("click", function (e) {
           e.preventDefault();
           e.stopPropagation();
-          alert(`📂 القسم: ${cat.name}\nالنوع: ${cat.typeLabel || cat.type || "قسم مخصص"}`);
-        });
-        gridContainer.appendChild(card);
-      });
-    }
-
-    // إظهار المنتجات المضافة من الإدارة داخل القسم المطابق
-    const products = safeParse(localStorage.getItem("products"), []);
-    if (Array.isArray(products)) {
-      products.forEach((prod, idx) => {
-        if (!prod || !prod.name) return;
-        const matchesCat =
-          !prod.categoryName ||
-          bodyText.includes(String(prod.categoryName).trim()) ||
-          String(prod.categoryId || "") === "2";
-        if (!matchesCat) return;
-
-        const prodCardId = "injected-prod-" + (prod.id || idx);
-        if (document.getElementById(prodCardId)) return;
-        const exists = Array.from(gridContainer.children).some(ch => (ch.textContent || "").trim() === String(prod.name).trim());
-        if (exists) return;
-
-        const pCard = mtnCard.cloneNode(true);
-        pCard.id = prodCardId;
-        pCard.style.cursor = "pointer";
-        Array.from(pCard.querySelectorAll("*")).forEach(node => {
-          if (node.children.length === 0 && (node.textContent || "").trim() === "رصيد MTN") {
-            node.textContent = prod.name;
+          if (typeof window.openBalanceRechargeModal === "function") {
+            window.openBalanceRechargeModal("syriatel");
           }
         });
-        pCard.addEventListener("click", function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          alert(`🛍️ ${prod.name}\nالسعر: $${parseFloat(prod.priceUSD || prod.price || 0).toFixed(2)}`);
-        });
-        gridContainer.appendChild(pCard);
-      });
+
+        container.appendChild(syrCard);
+      }
     }
   };
 
-  // 11. حصر الباقات (بدون حقل كمية إضافي) وأزرار الشراء/الإلغاء بقسم الرصيد فقط
+  // 11. ضبط نموذج شحن الرصيد (MTN بدون فواصل عشرية، Syriatel بفواصل عشرية) + إخفاء حقل الكمية + أزرار شراء وإلغاء
   window.formatCleanNumber = function (val, maxDecimals = 2) {
     const num = parseFloat(val);
     if (isNaN(num)) return "0";
@@ -905,55 +845,46 @@
     return num.toFixed(decimals);
   };
 
-  function syncBalanceOnlyPackagesUI() {
+  function syncBalanceRechargeForm() {
     const bodyText = (document.body && document.body.innerText) || "";
     const lower = bodyText.toLowerCase();
 
-    const nonBalanceKeywords = [
-      "شحن الألعاب", "شحن التطبيقات", "الاشتراكات", "السوشيال ميديا",
-      "الإعلانات الممولة", "الارقام", "الأرقام", "pubg", "free fire",
-      "honkai", "jades", "vng", "tiktok", "instagram", "netflix", "spotify"
-    ];
-    if (nonBalanceKeywords.some(k => lower.includes(k))) return;
+    const isRechargeItemPage =
+      bodyText.includes("رقم الهاتف (بدون 963+)") ||
+      bodyText.includes("اختر الباقة") ||
+      bodyText.includes("الكمية المطلوبة") ||
+      bodyText.includes("تأكيد الطلب والشحن الفوري");
 
-    const isBalancePage =
-      bodyText.includes("رصيد MTN") ||
-      bodyText.includes("رصيد Syriatel") ||
-      bodyText.includes("خدمات الرصيد السوري") ||
-      lower.includes("mtn balance") ||
-      lower.includes("syriatel balance");
-
-    if (!isBalancePage) return;
-
-    const BALANCE_PACKAGES = {
-      mtn: [
-        { amt: 10, syp: 10.93 },
-        { amt: 12, syp: 13.08 },
-        { amt: 15, syp: 16.35 },
-        { amt: 20, syp: 21.80 },
-        { amt: 25, syp: 27.25 },
-        { amt: 30, syp: 32.70 },
-        { amt: 4500, syp: 4905.00 },
-        { amt: 4800, syp: 5232.00 },
-        { amt: 5000, syp: 5450.00 }
-      ],
-      syriatel: [
-        { amt: 1.92, syp: 2.065 },
-        { amt: 2.88, syp: 3.097 },
-        { amt: 3.84, syp: 4.130 },
-        { amt: 4.8, syp: 5.162 },
-        { amt: 5.76, syp: 6.195 },
-        { amt: 9.61, syp: 10.336 },
-        { amt: 20.19, syp: 21.714 },
-        { amt: 62.5, syp: 67.219 },
-        { amt: 192.3, syp: 206.780 }
-      ]
-    };
+    if (!isRechargeItemPage) return;
 
     const isSyriatel = lower.includes("syriatel") || bodyText.includes("سيريتل");
     const isMtn = !isSyriatel;
-    const pkgs = isSyriatel ? BALANCE_PACKAGES.syriatel : BALANCE_PACKAGES.mtn;
 
+    const pkgs = isSyriatel
+      ? [
+          { amt: 1.92, syp: 2.065 },
+          { amt: 2.88, syp: 3.097 },
+          { amt: 3.84, syp: 4.130 },
+          { amt: 4.8, syp: 5.162 },
+          { amt: 5.76, syp: 6.195 },
+          { amt: 9.61, syp: 10.336 },
+          { amt: 20.19, syp: 21.714 },
+          { amt: 62.5, syp: 67.219 },
+          { amt: 192.3, syp: 206.780 }
+        ]
+      : [
+          { amt: 10, syp: 10.93 },
+          { amt: 12, syp: 13.08 },
+          { amt: 15, syp: 16.35 },
+          { amt: 20, syp: 21.80 },
+          { amt: 25, syp: 27.25 },
+          { amt: 30, syp: 32.70 },
+          { amt: 4500, syp: 4905.00 },
+          { amt: 4800, syp: 5232.00 },
+          { amt: 5000, syp: 5450.00 }
+        ];
+
+    // إخفاء حقل الكمية المطلوبة
     document.querySelectorAll("input, label, div, span, p").forEach(el => {
       const txt = (el.textContent || "").trim();
       const isQtyLabel = txt.includes("الكمية المطلوبة");
@@ -974,48 +905,48 @@
       }
     });
 
+    // تعبئة الباقات وتحديث السعر
     const selects = Array.from(document.querySelectorAll("select"));
     selects.forEach(sel => {
-      if (sel.dataset.shamsBalanceReady === "1") return;
-      const sample = Array.from(sel.options).map(o => o.text).join(" ");
-      if (sample.includes("للوحدة") || sample.includes("MTN") || sample.includes("Syriatel") || sample.includes("باقة") || sel.options.length > 0) {
-        sel.dataset.shamsBalanceReady = "1";
-        sel.innerHTML = pkgs
-          .map((p, i) => {
-            const amtStr = isMtn ? String(Math.trunc(p.amt)) : window.formatCleanNumber(p.amt, 2);
-            const priceStr = isSyriatel ? window.formatFixedDecimal(p.syp, 3) : window.formatFixedDecimal(p.syp, 2);
-            return `<option value="${amtStr}" data-syp="${p.syp}" ${i === 0 ? "selected" : ""}>باقة ${amtStr} (${priceStr} ل.س)</option>`;
-          })
-          .join("");
+      if (sel.dataset.shamsRechargeReady === "1") return;
+      sel.dataset.shamsRechargeReady = "1";
 
-        const syncPrice = () => {
-          const opt = sel.options[sel.selectedIndex];
-          if (!opt) return;
-          const sypNum = parseFloat(opt.getAttribute("data-syp") || "0");
-          const formatted = isSyriatel ? window.formatFixedDecimal(sypNum, 3) : window.formatFixedDecimal(sypNum, 2);
-          Array.from(document.querySelectorAll("*")).forEach(node => {
-            if (node.children.length === 0) {
-              const t = (node.textContent || "").trim();
-              if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && !t.includes("4346.98")) {
-                node.textContent = `${formatted} ل.س`;
-              }
+      sel.innerHTML = pkgs
+        .map((p, i) => {
+          const amtStr = isMtn ? String(Math.trunc(p.amt)) : window.formatCleanNumber(p.amt, 2);
+          const priceStr = isSyriatel ? window.formatFixedDecimal(p.syp, 3) : window.formatFixedDecimal(p.syp, 2);
+          return `<option value="${amtStr}" data-syp="${p.syp}" ${i === 0 ? "selected" : ""}>باقة ${amtStr} (${priceStr} ل.س)</option>`;
+        })
+        .join("");
+
+      const syncPrice = () => {
+        const opt = sel.options[sel.selectedIndex];
+        if (!opt) return;
+        const sypNum = parseFloat(opt.getAttribute("data-syp") || "0");
+        const formatted = isSyriatel ? window.formatFixedDecimal(sypNum, 3) : window.formatFixedDecimal(sypNum, 2);
+        Array.from(document.querySelectorAll("*")).forEach(node => {
+          if (node.children.length === 0) {
+            const t = (node.textContent || "").trim();
+            if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && !t.includes("4346.98")) {
+              node.textContent = `${formatted} ل.س`;
             }
-          });
-        };
+          }
+        });
+      };
 
-        sel.addEventListener("change", syncPrice);
-        syncPrice();
-      }
+      sel.addEventListener("change", syncPrice);
+      syncPrice();
     });
 
+    // تحويل زر التأكيد إلى "شراء" وإضافة زر "إلغاء"
     const btns = Array.from(document.querySelectorAll("button, input[type='submit']"));
     const buyBtn = btns.find(b => {
       const t = ((b.textContent || b.value || "")).trim();
       return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري") || t === "شراء";
     });
 
-    if (buyBtn && buyBtn.dataset.shamsBtnReady !== "1") {
-      buyBtn.dataset.shamsBtnReady = "1";
+    if (buyBtn && buyBtn.dataset.shamsBuyReady !== "1") {
+      buyBtn.dataset.shamsBuyReady = "1";
       if (buyBtn.tagName === "INPUT") buyBtn.value = "شراء";
       else buyBtn.textContent = "شراء";
 
@@ -1023,10 +954,10 @@
       buyBtn.style.setProperty("color", "#09090b", "important");
       buyBtn.style.setProperty("font-weight", "800", "important");
 
-      if (!document.getElementById("shams-balance-cancel-btn")) {
+      if (!document.getElementById("shams-cancel-btn")) {
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
-        cancelBtn.id = "shams-balance-cancel-btn";
+        cancelBtn.id = "shams-cancel-btn";
         cancelBtn.textContent = "إلغاء";
         cancelBtn.style.cssText = `
           display: block; width: 100%; margin-top: 10px; padding: 11px 16px;
@@ -1220,8 +1151,8 @@
     window.populateCategoryTypeSelect();
     window.populateTargetCategoriesSelect();
     syncViewAccountButtons();
-    window.syncAddedItemsToStorefront();
-    syncBalanceOnlyPackagesUI();
+    window.syncStorefrontCleanly();
+    syncBalanceRechargeForm();
   }, 600);
 
   setInterval(() => {
@@ -1232,7 +1163,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     window.populateCategoryTypeSelect();
     window.populateTargetCategoriesSelect();
-    window.syncAddedItemsToStorefront();
-    syncBalanceOnlyPackagesUI();
+    window.syncStorefrontCleanly();
+    syncBalanceRechargeForm();
   });
 })();
