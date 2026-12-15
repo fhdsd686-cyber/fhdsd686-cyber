@@ -1095,3 +1095,44 @@ window.BALANCE_TIERS = {
   setInterval(updateRechargeUI, 500);
   document.addEventListener("DOMContentLoaded", updateRechargeUI);
 })();
+// ==========================================
+// تعبئة قائمة "النوع" في قسم إضافة قسم بلوحة الإدارة
+// ==========================================
+
+(function populateAddCategoryTypeSelect() {
+  const CATEGORY_TYPES = [
+    { value: "main", label: "قسم رئيسي" },
+    { value: "sub", label: "قسم فرعي" },
+    { value: "balance", label: "خدمات الرصيد والوحدات" },
+    { value: "digital", label: "خدمات رقمية واشتراكات" }
+  ];
+
+  function fillTypeSelects() {
+    const addSec = document.getElementById("sec-categories") || document.body;
+    const selects = Array.from(addSec.querySelectorAll("select"));
+
+    selects.forEach(sel => {
+      if (sel.id === "supplier-target-category") return;
+
+      const labelText = (
+        (sel.previousElementSibling && sel.previousElementSibling.textContent) ||
+        (sel.parentElement && sel.parentElement.textContent) ||
+        ""
+      ).trim();
+
+      const isTypeSelect =
+        labelText.includes("النوع") ||
+        (sel.id || "").toLowerCase().includes("type") ||
+        (sel.name || "").toLowerCase().includes("type");
+
+      if (isTypeSelect && sel.options.length === 0) {
+        sel.innerHTML = CATEGORY_TYPES.map(
+          (t, idx) => `<option value="${t.value}" ${idx === 0 ? "selected" : ""}>${t.label}</option>`
+        ).join("");
+      }
+    });
+  }
+
+  setInterval(fillTypeSelects, 500);
+  document.addEventListener("DOMContentLoaded", fillTypeSelects);
+})();
