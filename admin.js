@@ -1158,3 +1158,52 @@ window.formatFixedDecimal = function(val, decimals = 2) {
   setInterval(applyToBalanceOnly, 500);
   document.addEventListener("DOMContentLoaded", applyToBalanceOnly);
 })();
+// ==========================================
+// إظهار "رصيد Syriatel" داخل قسم خدمات الرصيد السوري
+// ==========================================
+
+(function injectSyriatelIntoBalanceSection() {
+  function ensureSyriatelItemVisible() {
+    const bodyText = (document.body && document.body.innerText) || "";
+    const isBalanceCatPage =
+      bodyText.includes("قسم خدمات الرصيد السوري") &&
+      bodyText.includes("رصيد MTN") &&
+      !bodyText.includes("رصيد Syriatel");
+
+    if (!isBalanceCatPage) return;
+
+    const mtnCard = Array.from(document.querySelectorAll("div, a, button, li")).find(el => {
+      const txt = (el.textContent || "").trim();
+      return txt === "رصيد MTN" && el.offsetParent !== null && el.children.length <= 3;
+    });
+
+    const container = mtnCard ? mtnCard.parentElement : null;
+    if (!container || container.querySelector("#syriatel-injected-card")) return;
+
+    const syrCard = mtnCard.cloneNode(true);
+    syrCard.id = "syriatel-injected-card";
+    syrCard.style.cursor = "pointer";
+
+    Array.from(syrCard.querySelectorAll("*")).forEach(node => {
+      if (node.children.length === 0 && (node.textContent || "").includes("رصيد MTN")) {
+        node.textContent = "رصيد Syriatel";
+      }
+    });
+    if (syrCard.children.length === 0 && (syrCard.textContent || "").includes("رصيد MTN")) {
+      syrCard.textContent = "رصيد Syriatel";
+    }
+
+    syrCard.addEventListener("click", function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof window.openBalanceRechargeModal === "function") {
+        window.openBalanceRechargeModal("syriatel");
+      }
+    });
+
+    container.appendChild(syrCard);
+  }
+
+  setInterval(ensureSyriatelItemVisible, 500);
+  document.addEventListener("DOMContentLoaded", ensureSyriatelItemVisible);
+})();
