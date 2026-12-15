@@ -910,3 +910,38 @@ document.addEventListener("click", function(e) {
     }
   }, true);
 })();
+// ==========================================
+// جعل كميات رصيد MTN أرقام صحيحة بدون فواصل عشرية
+// ==========================================
+
+(function enforceIntegerMtnAmounts() {
+  function cleanMtnDisplay() {
+    const bodyText = document.body ? document.body.innerText : "";
+    const isMtn = bodyText.includes("رصيد MTN") || bodyText.toLowerCase().includes("mtn");
+    if (!isMtn) return;
+
+    const selects = Array.from(document.querySelectorAll("select"));
+    selects.forEach(sel => {
+      Array.from(sel.options).forEach(opt => {
+        const rawVal = parseFloat(opt.value);
+        if (!isNaN(rawVal)) {
+          const intVal = Math.trunc(rawVal);
+          opt.value = String(intVal);
+          if (opt.text.includes("ل.س")) {
+            const parts = opt.text.split("—");
+            if (parts.length > 1) {
+              opt.text = `${intVal} —${parts.slice(1).join("—")}`;
+            } else {
+              opt.text = String(intVal);
+            }
+          } else {
+            opt.text = String(intVal);
+          }
+        }
+      });
+    });
+  }
+
+  setInterval(cleanMtnDisplay, 500);
+  document.addEventListener("DOMContentLoaded", cleanMtnDisplay);
+})();
