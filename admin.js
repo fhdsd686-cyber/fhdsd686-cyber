@@ -48,27 +48,126 @@ window.switchAdminSection = function(sectionId, evt) {
   }
 };
 
+// 3. تجميع الأقسام (الافتراضية + المخصصة المضافة من الإدارة)
+function getAllStoreCategories() {
+  const defaultCategories = [
+    { id: "1", name: "قسم الاشتراكات", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "2", name: "قسم خدمات الرصيد السوري", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "3", name: "خدمات السوشيال ميديا", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "4", name: "قسم الإعلانات الممولة", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "5", name: "قسم الرقام", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "6", name: "قسم شحن التطبيقات", type: "main", typeLabel: "قسم رئيسي", image: "" },
+    { id: "7", name: "قسم شحن الألعاب", type: "main", typeLabel: "قسم رئيسي", image: "" }
+  ];
+
+  let customCats = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+    if (Array.isArray(raw)) {
+      customCats = raw.map((c, idx) => ({
+        id: c.id || ("custom_cat_" + idx),
+        name: c.name || "قسم مخصص",
+        type: c.type || "main",
+        typeLabel: c.typeLabel || c.type || "قسم رئيسي",
+        image: c.image || ""
+      }));
+    }
+  } catch (e) {}
+
+  return [...defaultCategories, ...customCats];
+}
+
 // تعبئة قائمة اختيار القسم في تبويب جلب المنتجات من المورد
 function populateTargetCategoriesSelect() {
   const select = document.getElementById("supplier-target-category");
-  if (!select || select.options.length > 0) return;
+  if (!select) return;
 
-  const cats = [
-    { id: "1", name: "قسم الاشتراكات" },
-    { id: "2", name: "قسم خدمات الرصيد السوري" },
-    { id: "3", name: "خدمات السوشيال ميديا" },
-    { id: "4", name: "قسم الإعلانات الممولة" },
-    { id: "5", name: "قسم الرقام" },
-    { id: "6", name: "قسم شحن التطبيقات" },
-    { id: "7", name: "قسم شحن الألعاب" }
-  ];
-
-  select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+  const cats = getAllStoreCategories();
+  const currentVal = select.value;
+  select.innerHTML = cats.map(c => `<option value="${c.id}" data-name="${c.name}">${c.name}</option>`).join("");
+  if (currentVal && Array.from(select.options).some(o => o.value === currentVal)) {
+    select.value = currentVal;
+  }
 }
 
-setInterval(populateTargetCategoriesSelect, 500);
+setInterval(populateTargetCategoriesSelect, 600);
 
-// عرض قائمة المنتجات داخل حاوية النتائج
+// 4. إظهار الأقسام الجديدة في واجهة المتجر الرئيسية
+function syncCustomCategoriesToStorefront() {
+  let customCats = [];
+  try {
+    customCats = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+  } catch (e) {}
+  if (!Array.isArray(customCats) || !customCats.length) return;
+
+  const bodyText = (document.body && document.body.innerText) || "";
+  if (bodyText.includes("لوحة إدارة النظام")) return;
+
+  const mtnCard = Array.from(document.querySelectorAll("div, a, button, li")).find(el => {
+    const txt = (el.textContent || "").trim();
+    return txt === "رصيد MTN" && el.offsetParent !== null && el.children.length <= 3;
+  });
+
+  const targetContainer = mtnCard ? mtnCard.parentElement : null;
+  if (!targetContainer) return;
+
+  customCats.forEach((cat, i) => {
+    if (!cat || !cat.name) return;
+    const cardId = `injected-custom-cat-${cat.id || i}`;
+    if (document.getElementById(cardId)) return;
+
+    const alreadyShown = Array.from(targetContainer.children).some(child =>
+      (child.textContent || "").trim() === cat.name.trim()
+    );
+    if (alreadyShown) return;
+
+    const card = mtnCard.cloneNode(true);
+    card.id = cardId;
+    card.style.cursor = "pointer";
+
+    Array.from(card.querySelectorAll("*")).forEach(node => {
+      if (node.children.length === 0 && (node.textContent || "").trim() === "رصيد MTN") {
+        node.textContent = cat.name;
+      }
+    });
+    if (card.children.length === 0 && (card.textContent || "").trim() === "رصيد MTN") {
+      card.textContent = cat.name;
+    }
+
+    if (cat.image && cat.image.trim()) {
+      const imgEl = card.querySelector("img");
+      if (imgEl) {
+        imgEl.src = cat.image.trim();
+        imgEl.onerror = function() {
+          this.style.display = "none";
+        };
+      }
+    }
+
+    card.addEventListener("click", function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cat.name.toLowerCase().includes("syriatel") || cat.name.includes("سيريتل")) {
+        if (typeof window.openBalanceRechargeModal === "function") {
+          window.openBalanceRechargeModal("syriatel");
+          return;
+        }
+      }
+      if (cat.name.toLowerCase().includes("mtn") && typeof window.openBalanceRechargeModal === "function") {
+        window.openBalanceRechargeModal("mtn");
+        return;
+      }
+      alert(`📂 القسم: ${cat.name}\nالنوع: ${cat.typeLabel || cat.type || "قسم مخصص"}`);
+    });
+
+    targetContainer.appendChild(card);
+  });
+}
+
+setInterval(syncCustomCategoriesToStorefront, 700);
+document.addEventListener("DOMContentLoaded", syncCustomCategoriesToStorefront);
+
+// 5. عرض قائمة المنتجات داخل حاوية النتائج
 function renderSupplierProductsList(container, products) {
   container.innerHTML = products.map(prod => `
     <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
@@ -83,7 +182,7 @@ function renderSupplierProductsList(container, products) {
   `).join("");
 }
 
-// 3. البحث وجلب الخدمات من المورد
+// 6. البحث وجلب الخدمات من المورد
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
@@ -182,7 +281,7 @@ window.fetchFromExternalSupplierAPI = function() {
   window.searchSupplierCatalog();
 };
 
-// 4. إضافة منتج منفرد للمتجر
+// 7. إضافة منتج منفرد للمتجر
 window.importSingleProductToStore = function(encodedProd) {
   try {
     const prod = JSON.parse(decodeURIComponent(encodedProd));
@@ -211,33 +310,17 @@ window.importSingleProductToStore = function(encodedProd) {
   }
 };
 
-// 5. تحميل وعرض الأقسام الحالية في جدول الإدارة
+// 8. تحميل وعرض الأقسام الحالية في جدول الإدارة
 window.loadAdminCategories = function() {
   const tableBody = document.getElementById("admin-categories-table");
   if (!tableBody) return;
 
-  const defaultCategories = [
-    { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
-    { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
-    { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
-    { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
-    { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
-    { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
-    { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
-  ];
-
-  const customCats = JSON.parse(localStorage.getItem("custom_categories") || "[]").map(c => ({
-    id: c.id || ("cat_" + Date.now()),
-    name: c.name || "قسم مخصص",
-    type: c.typeLabel || c.type || "قسم رئيسي"
-  }));
-
-  const allCats = [...defaultCategories, ...customCats];
+  const allCats = getAllStoreCategories();
 
   tableBody.innerHTML = allCats.map(cat => `
     <tr>
       <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
-      <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.type}</td>
+      <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.typeLabel || cat.type}</td>
       <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
         <button onclick="alert('قسم محفوظ')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
       </td>
@@ -245,7 +328,7 @@ window.loadAdminCategories = function() {
   `).join("");
 };
 
-// 6. تعبئة قائمة "النوع" في قسم إضافة قسم وحفظ القسم الجديد
+// 9. تعبئة قائمة "النوع" في قسم إضافة قسم وحفظ القسم الجديد
 function ensureCategoryTypeSelectPopulated() {
   const TYPES = [
     { value: "main", label: "قسم رئيسي" },
@@ -273,7 +356,7 @@ function ensureCategoryTypeSelectPopulated() {
 setInterval(ensureCategoryTypeSelectPopulated, 400);
 document.addEventListener("DOMContentLoaded", ensureCategoryTypeSelectPopulated);
 
-// 7. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
+// 10. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
 function findStorageItems(keywords) {
   const results = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -479,7 +562,7 @@ function updateUserInStorages(targetUser, mutatorFn) {
   }
 }
 
-// 8. نافذة عرض الحساب
+// 11. نافذة عرض الحساب
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -652,7 +735,7 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   }
 };
 
-// 9. منع تكرار أزرار "عرض الحساب" وربطها بنافذة تعديل الرصيد
+// 12. منع تكرار أزرار "عرض الحساب" وربطها بنافذة تعديل الرصيد
 function syncViewAccountButtons() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
@@ -701,7 +784,7 @@ if (usersObserverTarget && typeof MutationObserver !== "undefined") {
 
 setInterval(syncViewAccountButtons, 500);
 
-// 10. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
+// 13. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
 const _origLocalSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(k, v) {
   _origLocalSetItem(k, v);
@@ -716,7 +799,7 @@ localStorage.setItem = function(k, v) {
   }
 };
 
-// 11. تفعيل الأزرار والتبويبات عند النقر + حفظ قسم جديد
+// 14. تفعيل الأزرار والتبويبات عند النقر + حفظ قسم جديد وتحديث القوائم فوراً
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
@@ -747,6 +830,8 @@ document.addEventListener("click", function(e) {
       localStorage.setItem("custom_categories", JSON.stringify(existing));
       if (nameInput) nameInput.value = "";
       if (imgInput) imgInput.value = "";
+      populateTargetCategoriesSelect();
+      window.loadAdminCategories();
       alert(`✅ تم إضافة "${catName}" (${catTypeLabel}) بنجاح.`);
     }
   }
@@ -776,7 +861,7 @@ document.addEventListener("click", function(e) {
   }
 });
 
-// 12. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
+// 15. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
 (function ensureAdminAccountAndOverride() {
   const ADMIN_USER = "Mohannad";
   const ADMIN_PASS = "123456";
@@ -895,7 +980,7 @@ document.addEventListener("click", function(e) {
   };
 })();
 
-// 13. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
+// 16. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
 (function enforceBannedAccountLock() {
   function isCurrentUserBanned() {
     const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
@@ -978,7 +1063,7 @@ document.addEventListener("click", function(e) {
   }, true);
 })();
 
-// 14. حصر الباقات (بدون حقل كمية) وأزرار الشراء/الإلغاء بقسم الرصيد فقط
+// 17. حصر الباقات (بدون حقل كمية) وأزرار الشراء/الإلغاء بقسم الرصيد فقط
 window.formatCleanNumber = function(val, maxDecimals = 2) {
   const num = parseFloat(val);
   if (isNaN(num)) return "0";
@@ -1158,10 +1243,8 @@ window.formatFixedDecimal = function(val, decimals = 2) {
   setInterval(applyToBalanceOnly, 500);
   document.addEventListener("DOMContentLoaded", applyToBalanceOnly);
 })();
-// ==========================================
-// إظهار "رصيد Syriatel" داخل قسم خدمات الرصيد السوري
-// ==========================================
 
+// 18. إظهار "رصيد Syriatel" بأيقونة مميزة داخل قسم خدمات الرصيد السوري
 (function injectSyriatelIntoBalanceSection() {
   function ensureSyriatelItemVisible() {
     const bodyText = (document.body && document.body.innerText) || "";
@@ -1193,17 +1276,22 @@ window.formatFixedDecimal = function(val, decimals = 2) {
       syrCard.textContent = "رصيد Syriatel";
     }
 
-    syrCard.addEventListener("click", function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof window.openBalanceRechargeModal === "function") {
-        window.openBalanceRechargeModal("syriatel");
-      }
-    });
-
-    container.appendChild(syrCard);
-  }
-
-  setInterval(ensureSyriatelItemVisible, 500);
-  document.addEventListener("DOMContentLoaded", ensureSyriatelItemVisible);
-})();
+    const imgs = syrCard.querySelectorAll("img");
+    imgs.forEach(img => {
+      const box = document.createElement("div");
+      box.style.cssText = `
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #450a0a 100%);
+        border: 2px solid rgba(248, 113, 113, 0.7);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-weight: 800;
+        text-align: center;
+        padding: 8px;
+        box-sizing: border-box;
+        box-shadow: 0 8px 24px
