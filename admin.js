@@ -910,3 +910,42 @@ document.addEventListener("click", function(e) {
     }
   }, true);
 })();
+// ==========================================
+// قوائم كميات الرصيد (MTN و Syriatel) مع ضبط الفواصل العشرية
+// ==========================================
+
+// تنسيق الأرقام العشرية وإزالة الأصفار الزائدة في النهاية (مثال: 62.50 -> 62.5 ، 10.00 -> 10)
+window.formatCleanNumber = function(val, maxDecimals = 2) {
+  const num = parseFloat(val);
+  if (isNaN(num)) return "0";
+  return Number(num.toFixed(maxDecimals)).toString();
+};
+
+// تنسيق السعر أو الرصيد بعدد خانات عشرية ثابت (الافتراضي خانتان)
+window.formatFixedDecimal = function(val, decimals = 2) {
+  const num = parseFloat(val);
+  if (isNaN(num)) return (0).toFixed(decimals);
+  return num.toFixed(decimals);
+};
+
+// بيانات الباقات والكميات الافتراضية (عدّل الأسعار والكميات حسب جدولك)
+window.BALANCE_TIERS = {
+  mtn: [10, 12, 15, 20, 25, 30, 4500, 4800, 5000, 5500, 6000, 7200],
+  syriatel: [1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 62.5, 192.3, 432.69, 480.76, 576.92, 721.15, 769.23, 951.92]
+};
+
+// تعبئة قائمة اختيار الكمية لعنصر <select> حسب الشبكة ("mtn" أو "syriatel")
+window.populateBalanceAmountsSelect = function(selectId, network = "syriatel", unitRate = 1, sypRate = 1) {
+  const selectEl = document.getElementById(selectId);
+  if (!selectEl) return;
+
+  const netKey = String(network || "").toLowerCase().includes("mtn") ? "mtn" : "syriatel";
+  const amounts = window.BALANCE_TIERS[netKey] || window.BALANCE_TIERS.syriatel;
+
+  selectEl.innerHTML = amounts.map(amt => {
+    const cleanAmt = window.formatCleanNumber(amt, 2);
+    const usdVal = window.formatFixedDecimal((parseFloat(amt) || 0) * (parseFloat(unitRate) || 0), 2);
+    const sypVal = window.formatFixedDecimal((parseFloat(amt) || 0) * (parseFloat(sypRate) || 0), 2);
+    return `<option value="${cleanAmt}" data-usd="${usdVal}" data-syp="${sypVal}">${cleanAmt}</option>`;
+  }).join("");
+};
