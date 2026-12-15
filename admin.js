@@ -949,3 +949,125 @@ window.populateBalanceAmountsSelect = function(selectId, network = "syriatel", u
     return `<option value="${cleanAmt}" data-usd="${usdVal}" data-syp="${sypVal}">${cleanAmt}</option>`;
   }).join("");
 };
+// ==========================================
+// نافذة شحن الرصيد (MTN / Syriatel) مع الفواصل العشرية والملاحظات
+// ==========================================
+
+window.RECHARGE_CONFIG = {
+  mtn: {
+    title: "رصيد MTN",
+    placeholder: "ادخل رقم هاتفك",
+    serviceNoteTitle: "الخدمة وحدات MTN مسبق الدفع",
+    prefixNote: "أرقام MTN تبدأ بـ 094، 095، 096.",
+    amounts: [10, 12, 15, 20, 25, 30, 4500, 4800, 5000, 5500, 6000, 7200],
+    usdPerUnit: 0.0067,
+    sypPerUnit: 1.0756,
+    usdDecimals: 3,
+    sypDecimals: 3
+  },
+  syriatel: {
+    title: "رصيد Syriatel",
+    placeholder: "أدخل الرقم بدون النداء",
+    serviceNoteTitle: "الخدمة وحدات Syriatel",
+    prefixNote: "أرقام سيريتل تبدأ بـ 094، 095، 096.",
+    amounts: [1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 62.5, 192.3, 432.69, 480.76, 576.92, 721.15, 769.23, 951.92],
+    usdPerUnit: 0.00677,
+    sypPerUnit: 1.0755,
+    usdDecimals: 3,
+    sypDecimals: 3
+  }
+};
+
+window.formatRechargeAmount = function(val, maxDecimals = 2) {
+  const num = parseFloat(val);
+  if (isNaN(num)) return "0";
+  return Number(num.toFixed(maxDecimals)).toString();
+};
+
+window.openBalanceRechargeModal = function(networkKey = "mtn") {
+  const key = String(networkKey || "mtn").toLowerCase().includes("syria") ? "syriatel" : "mtn";
+  const cfg = window.RECHARGE_CONFIG[key];
+
+  const oldModal = document.getElementById("recharge-shams-modal");
+  if (oldModal) oldModal.remove();
+
+  const overlay = document.createElement("div");
+  overlay.id = "recharge-shams-modal";
+  overlay.style.cssText = `
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100000; padding: 14px; overflow-y: auto;
+  `;
+
+  const optionsHtml = cfg.amounts.map(amt => {
+    const clean = window.formatRechargeAmount(amt, 2);
+    return `<option value="${clean}">${clean}</option>`;
+  }).join("");
+
+  overlay.innerHTML = `
+    <div style="width:100%; max-width:380px; background:#09090b; border:1px solid rgba(250,204,21,0.35); border-radius:18px; padding:20px; color:#f4f4f5; text-align:right; box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+        <div style="background:#eab308; color:#09090b; border-radius:14px; padding:10px 14px; font-weight:800; line-height:1.35; min-width:96px; text-align:center;">
+          <div id="recharge-usd-val" style="font-size:0.95rem;">$ 0.000</div>
+          <div id="recharge-syp-val" style="font-size:0.85rem; margin-top:2px;">0.000</div>
+          <div style="font-size:0.75rem; font-weight:700;">SYP</div>
+        </div>
+        <div style="font-size:1.1rem; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px;">
+          <span>${cfg.title}</span>
+          <span style="color:#a1a1aa;">♥</span>
+        </div>
+      </div>
+
+      <input id="recharge-phone-input" type="tel" placeholder="${cfg.placeholder}" style="width:100%; background:#18181b; border:1px solid #27272a; border-radius:12px; padding:12px 14px; color:#fff; font-size:0.95rem; outline:none; box-sizing:border-box; margin-bottom:14px; text-align:right;">
+
+      <div style="background:#18181b; border:1px solid #27272a; border-radius:12px; padding:10px 14px; margin-bottom:16px;">
+        <div style="font-size:0.75rem; color:#a1a1aa; margin-bottom:4px;">الكمية</div>
+        <select id="recharge-amount-select" style="width:100%; background:transparent; border:none; color:#fff; font-size:1rem; font-weight:700; outline:none;">
+          ${optionsHtml}
+        </select>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-bottom:18px;">
+        <button type="button" id="recharge-cancel-btn" style="flex:1; background:transparent; border:1.5px solid #ef4444; color:#f87171; padding:10px 14px; border-radius:999px; font-weight:700; cursor:pointer;">إلغاء</button>
+        <button type="button" id="recharge-buy-btn" style="flex:1; background:#eab308; border:none; color:#09090b; padding:10px 14px; border-radius:999px; font-weight:800; cursor:pointer;">شراء</button>
+      </div>
+
+      <div style="border-right:3px solid #e4e4e7; padding-right:12px; font-size:0.84rem; line-height:1.75; color:#e4e4e7;">
+        <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">${cfg.serviceNoteTitle}</div>
+        <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
+        <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
+        <div style="font-weight:700;">${cfg.prefixNote}</div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const selectEl = document.getElementById("recharge-amount-select");
+  const usdEl = document.getElementById("recharge-usd-val");
+  const sypEl = document.getElementById("recharge-syp-val");
+  const phoneEl = document.getElementById("recharge-phone-input");
+
+  function refreshPrice() {
+    const qty = parseFloat(selectEl.value) || 0;
+    usdEl.textContent = `$ ${(qty * cfg.usdPerUnit).toFixed(cfg.usdDecimals)}`;
+    sypEl.textContent = `${(qty * cfg.sypPerUnit).toFixed(cfg.sypDecimals)}`;
+  }
+
+  refreshPrice();
+  selectEl.addEventListener("change", refreshPrice);
+
+  document.getElementById("recharge-cancel-btn").addEventListener("click", () => overlay.remove());
+
+  document.getElementById("recharge-buy-btn").addEventListener("click", () => {
+    const phone = (phoneEl.value || "").trim();
+    const qty = window.formatRechargeAmount(selectEl.value, 2);
+    if (!phone) {
+      alert("⚠️ يرجى إدخال رقم الهاتف أولاً.");
+      return;
+    }
+    alert(`✅ تم تسجيل طلب ${cfg.title}\nالرقم: ${phone}\nالكمية: ${qty}\nالسعر: ${sypEl.textContent} SYP (${usdEl.textContent})`);
+    overlay.remove();
+  });
+};
