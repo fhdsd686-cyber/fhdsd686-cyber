@@ -1136,3 +1136,71 @@ window.BALANCE_TIERS = {
   setInterval(fillTypeSelects, 500);
   document.addEventListener("DOMContentLoaded", fillTypeSelects);
 })();
+// ==========================================
+// تعبئة فورية لقائمة "النوع" وحفظ القسم الجديد في إضافة قسم
+// ==========================================
+
+(function fixAddCategoryForm() {
+  const TYPES = [
+    { value: "main", label: "قسم رئيسي" },
+    { value: "sub", label: "قسم فرعي" },
+    { value: "balance", label: "خدمات الرصيد والوحدات" },
+    { value: "digital", label: "خدمات رقمية واشتراكات" }
+  ];
+
+  function fillEmptySelects() {
+    const selects = Array.from(document.querySelectorAll("select"));
+    selects.forEach(sel => {
+      if (!sel || sel.id === "supplier-target-category") return;
+
+      const hasRealOptions = Array.from(sel.options).some(
+        o => (o.value || "").trim() !== "" && (o.textContent || "").trim() !== ""
+      );
+
+      if (!hasRealOptions) {
+        sel.innerHTML = TYPES.map(
+          (t, i) => `<option value="${t.value}" ${i === 0 ? "selected" : ""}>${t.label}</option>`
+        ).join("");
+      }
+    });
+  }
+
+  document.addEventListener("click", function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+
+    const btnText = (btn.textContent || "").trim();
+    if (btnText === "إضافة قسم") {
+      const formBox = btn.closest("section, form, .card, .panel") || document.body;
+      const inputs = Array.from(formBox.querySelectorAll("input[type='text'], input:not([type])"));
+      const selectEl = Array.from(formBox.querySelectorAll("select")).find(s => s.id !== "supplier-target-category");
+
+      const nameInput = inputs[0];
+      const imgInput = inputs[1];
+
+      const catName = (nameInput && nameInput.value ? nameInput.value.trim() : "");
+      const catImg = (imgInput && imgInput.value ? imgInput.value.trim() : "");
+      const catType = (selectEl && selectEl.value) || "main";
+      const catTypeLabel = (selectEl && selectEl.options[selectEl.selectedIndex] && selectEl.options[selectEl.selectedIndex].text) || "قسم رئيسي";
+
+      if (!catName) return;
+
+      const existing = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+      existing.push({
+        id: "cat_" + Date.now(),
+        name: catName,
+        type: catType,
+        typeLabel: catTypeLabel,
+        image: catImg
+      });
+      localStorage.setItem("custom_categories", JSON.stringify(existing));
+
+      if (nameInput) nameInput.value = "";
+      if (imgInput) imgInput.value = "";
+      alert(`✅ تم إضافة "${catName}" (${catTypeLabel}) بنجاح.`);
+    }
+  });
+
+  fillEmptySelects();
+  setInterval(fillEmptySelects, 400);
+})();
