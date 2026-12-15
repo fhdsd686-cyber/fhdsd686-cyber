@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات المباشر
+// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات وقسم الرصيد
 // ==========================================
 
 // 1. فتح وإغلاق لوحة التحكم
@@ -910,47 +910,27 @@ document.addEventListener("click", function(e) {
     }
   }, true);
 })();
-// ==========================================
-// جعل كميات رصيد MTN أرقام صحيحة بدون فواصل عشرية
-// ==========================================
 
-(function enforceIntegerMtnAmounts() {
-  function cleanMtnDisplay() {
-    const bodyText = document.body ? document.body.innerText : "";
-    const isMtn = bodyText.includes("رصيد MTN") || bodyText.toLowerCase().includes("mtn");
-    if (!isMtn) return;
+// 13. ضبط باقات الرصيد (MTN بدون فواصل عشرية، Syriatel بفواصل عشرية) + إخفاء حقل الكمية + أزرار شراء وإلغاء
+window.formatCleanNumber = function(val, maxDecimals = 2) {
+  const num = parseFloat(val);
+  if (isNaN(num)) return "0";
+  return Number(num.toFixed(maxDecimals)).toString();
+};
 
-    const selects = Array.from(document.querySelectorAll("select"));
-    selects.forEach(sel => {
-      Array.from(sel.options).forEach(opt => {
-        const rawVal = parseFloat(opt.value);
-        if (!isNaN(rawVal)) {
-          const intVal = Math.trunc(rawVal);
-          opt.value = String(intVal);
-          if (opt.text.includes("ل.س")) {
-            const parts = opt.text.split("—");
-            if (parts.length > 1) {
-              opt.text = `${intVal} —${parts.slice(1).join("—")}`;
-            } else {
-              opt.text = String(intVal);
-            }
-          } else {
-            opt.text = String(intVal);
-          }
-        }
-      });
-    });
-  }
+window.formatFixedDecimal = function(val, decimals = 2) {
+  const num = parseFloat(val);
+  if (isNaN(num)) return (0).toFixed(decimals);
+  return num.toFixed(decimals);
+};
 
-  setInterval(cleanMtnDisplay, 500);
-  document.addEventListener("DOMContentLoaded", cleanMtnDisplay);
-})();
-// ==========================================
-// فرض عرض الباقات (بدون حقل كمية) + أزرار شراء وإلغاء
-// ==========================================
+window.BALANCE_TIERS = {
+  mtn: [10, 12, 15, 20, 25, 30, 4500, 4800, 5000, 5500, 6000, 7200],
+  syriatel: [1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 62.5, 192.3, 432.69, 480.76, 576.92, 721.15, 769.23, 951.92]
+};
 
-(function forceShamsRechargePackages() {
-  const PACKAGES = {
+(function syncBalancePackagesUI() {
+  const PACKAGE_RATES = {
     mtn: [
       { amt: 10, syp: 10.93 },
       { amt: 12, syp: 13.08 },
@@ -975,21 +955,27 @@ document.addEventListener("click", function(e) {
     ]
   };
 
-  function cleanAmount(val, isMtn) {
+  function formatPkgAmount(val, isMtn) {
     const num = parseFloat(val);
     if (isNaN(num)) return "0";
     if (isMtn) return String(Math.trunc(num));
-    return Number(num.toFixed(2)).toString();
+    return window.formatCleanNumber(num, 2);
   }
 
-  function applyChanges() {
+  function updateRechargeUI() {
     const bodyText = document.body ? document.body.innerText : "";
-    const hasBalanceForm = bodyText.includes("رقم الهاتف") || bodyText.includes("اختر الباقة") || bodyText.includes("السعر المطلوب");
-    if (!hasBalanceForm) return;
+    const hasRechargeForm =
+      bodyText.includes("رقم الهاتف") ||
+      bodyText.includes("اختر الباقة") ||
+      bodyText.includes("السعر المطلوب") ||
+      bodyText.includes("رصيد MTN") ||
+      bodyText.includes("رصيد Syriatel");
+
+    if (!hasRechargeForm) return;
 
     const isSyriatel = bodyText.toLowerCase().includes("syriatel") || bodyText.includes("سيريتل");
     const isMtn = !isSyriatel;
-    const list = isSyriatel ? PACKAGES.syriatel : PACKAGES.mtn;
+    const pkgs = isSyriatel ? PACKAGE_RATES.syriatel : PACKAGE_RATES.mtn;
 
     // 1. إخفاء حقل الكمية المطلوبة
     document.querySelectorAll("input, label, div, span, p").forEach(el => {
@@ -1003,39 +989,38 @@ document.addEventListener("click", function(e) {
       );
 
       if (isQtyLabel || isQtyInput) {
-        const container = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
-        if (container && !container.querySelector("select")) {
-          container.style.setProperty("display", "none", "important");
+        const box = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
+        if (box && !box.querySelector("select")) {
+          box.style.setProperty("display", "none", "important");
         } else if (el.tagName === "INPUT") {
           el.style.setProperty("display", "none", "important");
         }
       }
     });
 
-    // 2. تحديث قائمة الباقات وحساب السعر
+    // 2. تحديث قائمة الباقات وضبط الفواصل العشرية
     const selects = Array.from(document.querySelectorAll("select"));
     selects.forEach(sel => {
-      if (sel.dataset.shamsPkgApplied === "1") return;
       const sampleText = Array.from(sel.options).map(o => o.text).join(" ");
-      if (sampleText.includes("للوحدة") || sampleText.includes("MTN") || sampleText.includes("Syriatel") || sel.options.length > 0) {
-        sel.dataset.shamsPkgApplied = "1";
-        sel.innerHTML = list.map((item, i) => {
-          const amtText = cleanAmount(item.amt, isMtn);
-          const priceText = isSyriatel ? item.syp.toFixed(3) : item.syp.toFixed(2);
-          return `<option value="${amtText}" data-syp="${item.syp}" ${i === 0 ? "selected" : ""}>باقة ${amtText} (${priceText} ل.س)</option>`;
+      if (sel.dataset.shamsPkgReady !== "1" && (sampleText.includes("للوحدة") || sampleText.includes("MTN") || sampleText.includes("Syriatel") || sampleText.includes("باقة") || sel.options.length > 0)) {
+        sel.dataset.shamsPkgReady = "1";
+        sel.innerHTML = pkgs.map((p, idx) => {
+          const amtStr = formatPkgAmount(p.amt, isMtn);
+          const priceStr = isSyriatel ? window.formatFixedDecimal(p.syp, 3) : window.formatFixedDecimal(p.syp, 2);
+          return `<option value="${amtStr}" data-syp="${p.syp}" ${idx === 0 ? "selected" : ""}>باقة ${amtStr} (${priceStr} ل.س)</option>`;
         }).join("");
 
         const syncPrice = () => {
           const opt = sel.options[sel.selectedIndex];
           if (!opt) return;
-          const sypVal = parseFloat(opt.getAttribute("data-syp") || "0");
-          const formattedPrice = isSyriatel ? sypVal.toFixed(3) : sypVal.toFixed(2);
+          const sypNum = parseFloat(opt.getAttribute("data-syp") || "0");
+          const formatted = isSyriatel ? window.formatFixedDecimal(sypNum, 3) : window.formatFixedDecimal(sypNum, 2);
 
           Array.from(document.querySelectorAll("*")).forEach(node => {
             if (node.children.length === 0) {
               const t = (node.textContent || "").trim();
               if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && !t.includes("4346.98")) {
-                node.textContent = `${formattedPrice} ل.س`;
+                node.textContent = `${formatted} ل.س`;
               }
             }
           });
@@ -1043,31 +1028,43 @@ document.addEventListener("click", function(e) {
 
         sel.addEventListener("change", syncPrice);
         syncPrice();
+      } else if (isMtn) {
+        Array.from(sel.options).forEach(opt => {
+          const v = parseFloat(opt.value);
+          if (!isNaN(v)) {
+            const intVal = String(Math.trunc(v));
+            opt.value = intVal;
+            if (opt.text.includes("—")) {
+              const parts = opt.text.split("—");
+              opt.text = `${intVal} —${parts.slice(1).join("—")}`;
+            }
+          }
+        });
       }
     });
 
-    // 3. تحويل زر التأكيد إلى "شراء" وإضافة زر "إلغاء" بجانبه أو أسفله
+    // 3. ضبط زر شراء وإضافة زر إلغاء
     const btns = Array.from(document.querySelectorAll("button, input[type='submit']"));
-    const confirmBtn = btns.find(b => {
+    const buyBtn = btns.find(b => {
       const t = ((b.textContent || b.value || "")).trim();
-      return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري");
+      return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري") || t === "شراء";
     });
 
-    if (confirmBtn && confirmBtn.dataset.shamsActionReady !== "1") {
-      confirmBtn.dataset.shamsActionReady = "1";
-      if (confirmBtn.tagName === "INPUT") {
-        confirmBtn.value = "شراء";
+    if (buyBtn && buyBtn.dataset.shamsActionReady !== "1") {
+      buyBtn.dataset.shamsActionReady = "1";
+      if (buyBtn.tagName === "INPUT") {
+        buyBtn.value = "شراء";
       } else {
-        confirmBtn.textContent = "شراء";
+        buyBtn.textContent = "شراء";
       }
-      confirmBtn.style.setProperty("background", "#eab308", "important");
-      confirmBtn.style.setProperty("color", "#09090b", "important");
-      confirmBtn.style.setProperty("font-weight", "800", "important");
+      buyBtn.style.setProperty("background", "#eab308", "important");
+      buyBtn.style.setProperty("color", "#09090b", "important");
+      buyBtn.style.setProperty("font-weight", "800", "important");
 
-      if (!document.getElementById("shams-cancel-btn-forced")) {
+      if (!document.getElementById("shams-cancel-btn")) {
         const cancelBtn = document.createElement("button");
         cancelBtn.type = "button";
-        cancelBtn.id = "shams-cancel-btn-forced";
+        cancelBtn.id = "shams-cancel-btn";
         cancelBtn.textContent = "إلغاء";
         cancelBtn.style.cssText = `
           display: block;
@@ -1083,18 +1080,18 @@ document.addEventListener("click", function(e) {
           cursor: pointer;
         `;
         cancelBtn.addEventListener("click", () => {
-          const backBtn = Array.from(document.querySelectorAll("a, button")).find(el =>
+          const backLink = Array.from(document.querySelectorAll("a, button")).find(el =>
             (el.textContent || "").includes("رجوع للأقسام") || (el.textContent || "").includes("رجوع")
           );
-          if (backBtn) backBtn.click();
+          if (backLink) backLink.click();
           else history.back();
         });
 
-        confirmBtn.insertAdjacentElement("afterend", cancelBtn);
+        buyBtn.insertAdjacentElement("afterend", cancelBtn);
       }
     }
   }
 
-  setInterval(applyChanges, 400);
-  document.addEventListener("DOMContentLoaded", applyChanges);
+  setInterval(updateRechargeUI, 500);
+  document.addEventListener("DOMContentLoaded", updateRechargeUI);
 })();
