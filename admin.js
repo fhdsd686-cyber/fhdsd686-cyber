@@ -1189,3 +1189,54 @@ document.addEventListener("click", function(e) {
   setInterval(buildOrEnhanceShamsCard, 650);
   document.addEventListener("DOMContentLoaded", buildOrEnhanceShamsCard);
 })();
+// ==========================================
+// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم"
+// ==========================================
+
+(function fixAddCategoryTypeDropdown() {
+  const OPTIONS = [
+    { value: "main", label: "قسم رئيسي" },
+    { value: "sub", label: "قسم فرعي" },
+    { value: "balance", label: "خدمات الرصيد والوحدات" },
+    { value: "digital", label: "خدمات رقمية واشتراكات" }
+  ];
+
+  function populateTypeSelect() {
+    try {
+      const adminBox = document.getElementById("admin-wrapper") || document.body;
+      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
+        s => s && s.id !== "supplier-target-category"
+      );
+
+      selects.forEach(sel => {
+        const hasValidOptions = Array.from(sel.options).some(
+          o => (o.value || "").trim() !== "" && (o.textContent || "").trim() !== ""
+        );
+
+        if (!hasValidOptions) {
+          sel.innerHTML = OPTIONS.map(
+            (opt, idx) =>
+              `<option value="${opt.value}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${opt.label}</option>`
+          ).join("");
+        }
+
+        sel.style.setProperty("color", "#ffffff", "important");
+        sel.style.setProperty("background-color", "#0c1527", "important");
+        sel.style.setProperty("opacity", "1", "important");
+      });
+    } catch (e) {}
+  }
+
+  document.addEventListener("click", function(e) {
+    const t = e.target;
+    if (!t) return;
+    const txt = ((t.closest("button, a, div, span")?.textContent) || t.textContent || "").trim();
+    if (txt.includes("إضافة قسم") || txt === "admin" || txt.includes("لوحة الإدارة")) {
+      setTimeout(populateTypeSelect, 50);
+      setTimeout(populateTypeSelect, 250);
+    }
+  }, true);
+
+  setInterval(populateTypeSelect, 600);
+  document.addEventListener("DOMContentLoaded", populateTypeSelect);
+})();
