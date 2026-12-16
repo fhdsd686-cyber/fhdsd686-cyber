@@ -1331,3 +1331,91 @@ document.addEventListener("click", function(e) {
   setInterval(patchCategoryDeleteButtons, 500);
   document.addEventListener("DOMContentLoaded", patchCategoryDeleteButtons);
 })();
+// ==========================================
+// حذف "خدمات الرصيد والوحدات" من الأقسام والواجهة وخيارات النوع
+// ==========================================
+
+(function deleteBalanceAndUnitsTarget() {
+  const TARGET_LABEL = "خدمات الرصيد والوحدات";
+  const REMOVED_KEY = "removed_balance_and_units";
+
+  function markAsRemoved() {
+    try {
+      localStorage.setItem(REMOVED_KEY, "1");
+
+      // إزالة أي قسم أو نوع يحمل هذا الاسم من custom_categories
+      const custom = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+      if (Array.isArray(custom)) {
+        const cleaned = custom.filter(c => {
+          if (!c) return false;
+          const n = String(c.name || "").trim();
+          const t = String(c.typeLabel || c.type || "").trim();
+          return n !== TARGET_LABEL && t !== TARGET_LABEL;
+        });
+        localStorage.setItem("custom_categories", JSON.stringify(cleaned));
+      }
+
+      // إضافته إلى قائمة الأقسام المحذوفة حتى لا يعود بعد إعادة التحميل
+      const hidden = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
+      if (Array.isArray(hidden) && !hidden.includes(TARGET_LABEL)) {
+        hidden.push(TARGET_LABEL);
+        localStorage.setItem("hidden_admin_categories", JSON.stringify(hidden));
+      }
+    } catch (e) {}
+  }
+
+  function removeFromDom() {
+    try {
+      if (localStorage.getItem(REMOVED_KEY) !== "1") return;
+
+      // 1. حذف أي صف في جدول الأقسام الحالية يحمل هذا الاسم أو النوع
+      const tableBody = document.getElementById("admin-categories-table");
+      if (tableBody) {
+        Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
+          const txt = (tr.textContent || "");
+          if (txt.includes(TARGET_LABEL)) {
+            tr.remove();
+          }
+        });
+      }
+
+      // 2. إزالة خيار "خدمات الرصيد والوحدات" من قوائم الاختيار إن رغبت
+      document.querySelectorAll("select option").forEach(opt => {
+        if ((opt.textContent || "").trim() === TARGET_LABEL) {
+          opt.remove();
+        }
+      });
+
+      // 3. إخفاء أي بطاقة أو عنصر في واجهة المتجر يحمل هذا النص تحديداً
+      document.querySelectorAll("div, a, button, li, span").forEach(el => {
+        if (!el || el.id === "admin-wrapper") return;
+        if (el.children.length <= 3 && (el.textContent || "").trim() === TARGET_LABEL) {
+          const card = el.closest("[data-mohannad-custom-item='1'], [data-admin-added='1']") || el;
+          if (card && card.id !== "admin-wrapper") {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  // تنفيذ الحذف فوراً عند تحميل الكود أو عند الضغط على زر حذف مرتبط به
+  markAsRemoved();
+  removeFromDom();
+
+  document.addEventListener("click", function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+    const row = btn.closest("tr");
+    if (row && (row.textContent || "").includes(TARGET_LABEL) && (btn.textContent || "").includes("حذف")) {
+      markAsRemoved();
+      removeFromDom();
+    }
+  }, true);
+
+  setInterval(removeFromDom, 500);
+  document.addEventListener("DOMContentLoaded", () => {
+    markAsRemoved();
+    removeFromDom();
+  });
+})();
