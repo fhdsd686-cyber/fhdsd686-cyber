@@ -1745,3 +1745,108 @@ document.addEventListener("click", function(e) {
   setInterval(injectBaseTypesIntoDropdowns, 500);
   document.addEventListener("DOMContentLoaded", injectBaseTypesIntoDropdowns);
 })();
+// ==========================================
+// منع تعليق قائمة "النوع" أثناء الفتح والاختيار
+// ==========================================
+
+(function fixSelectFreezeWhileSelecting() {
+  const DESIRED_TOP = [
+    { value: "main", text: "قسم رئيسي" },
+    { value: "sub", text: "قسم فرعي" }
+  ];
+
+  function getCurrentCategoriesList() {
+    let hidden = [];
+    try {
+      const h = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
+      if (Array.isArray(h)) hidden = h.map(x => String(x || "").trim());
+    } catch (e) {}
+
+    const tableBody = document.getElementById("admin-categories-table");
+    if (tableBody) {
+      const fromTable = Array.from(tableBody.querySelectorAll("tr"))
+        .map(tr => {
+          const td = tr.querySelector("td");
+          return td ? (td.textContent || "").trim() : "";
+        })
+        .filter(name => name && !hidden.includes(name));
+      if (fromTable.length > 0) return fromTable;
+    }
+
+    return [
+      "قسم الاشتراكات",
+      "خدمات السوشيال ميديا",
+      "قسم الإعلانات الممولة",
+      "قسم الرقام",
+      "قسم شحن التطبيقات",
+      "قسم شحن الألعاب"
+    ].filter(name => !hidden.includes(name));
+  }
+
+  function syncTypeSelectSafely() {
+    try {
+      const adminBox = document.getElementById("admin-wrapper");
+      if (!adminBox) return;
+
+      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
+        s => s && s.id !== "supplier-target-category"
+      );
+
+      const cats = getCurrentCategoriesList();
+      const expectedItems = [
+        ...DESIRED_TOP,
+        ...cats.map(c => ({ value: c, text: c }))
+      ];
+
+      selects.forEach(sel => {
+        // لا نلمس القائمة أبداً إذا كانت مركّزة أو مفتوحة بيد المستخدم
+        if (document.activeElement === sel || sel.matches(":focus, :active")) return;
+
+        const currentTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
+        const expectedTexts = expectedItems.map(i => i.text);
+
+        const sameOptions =
+          currentTexts.length === expectedTexts.length &&
+          currentTexts.every((t, idx) => t === expectedTexts[idx]);
+
+        if (!sameOptions) {
+          const prevVal = sel.value;
+          sel.innerHTML = expectedItems
+            .map(
+              item =>
+                `<option value="${item.value}" style="background:#0c1527;color:#ffffff;">${item.text}</option>`
+            )
+            .join("");
+
+          if (prevVal) {
+            const found = Array.from(sel.options).find(
+              o => o.value === prevVal || (o.textContent || "").trim() === prevVal
+            );
+            if (found) sel.value = found.value;
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  // تأجيل أي مزامنة أثناء الضغط أو التغيير داخل القائمة
+  document.addEventListener("pointerdown", function(e) {
+    if (e.target && e.target.tagName === "SELECT") {
+      e.target.dataset.userInteracting = "1";
+    }
+  }, true);
+
+  document.addEventListener("change", function(e) {
+    if (e.target && e.target.tagName === "SELECT") {
+      setTimeout(() => {
+        delete e.target.dataset.userInteracting;
+      }, 400);
+    }
+  }, true);
+
+  setInterval(function() {
+    const interacting = document.querySelector("select[data-user-interacting='1']");
+    if (interacting) return;
+    syncTypeSelectSafely();
+  }, 1200);
+})();
