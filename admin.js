@@ -1240,3 +1240,94 @@ document.addEventListener("click", function(e) {
   setInterval(populateTypeSelect, 600);
   document.addEventListener("DOMContentLoaded", populateTypeSelect);
 })();
+// ==========================================
+// تفعيل الحذف الفعلي للأقسام داخل جدول "الأقسام الحالية"
+// ==========================================
+
+(function enableRealCategoryDelete() {
+  window.deleteAdminCategoryRow = function(catId, catName, isCustom) {
+    if (!confirm(`هل أنت متأكد من حذف "${catName}"؟`)) return;
+
+    if (isCustom) {
+      try {
+        const list = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+        if (Array.isArray(list)) {
+          const filtered = list.filter(c => {
+            if (!c) return false;
+            if (catId && String(c.id) === String(catId)) return false;
+            if (!catId && String(c.name || "").trim() === String(catName || "").trim()) return false;
+            return true;
+          });
+          localStorage.setItem("custom_categories", JSON.stringify(filtered));
+          if (typeof setDB === "function") {
+            try { setDB("custom_categories", filtered); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+
+    // إخفاء السطر من جدول الأقسام الحالية فوراً
+    const tableBody = document.getElementById("admin-categories-table");
+    if (tableBody) {
+      Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
+        const firstTd = tr.querySelector("td");
+        if (firstTd && (firstTd.textContent || "").trim() === String(catName || "").trim()) {
+          tr.remove();
+        }
+      });
+    }
+
+    // إزالة أي بطاقة مطابقة في واجهة المتجر إن وجدت
+    document.querySelectorAll("[data-admin-added='1'], [id^='injected-']").forEach(card => {
+      if ((card.textContent || "").trim() === String(catName || "").trim()) {
+        card.remove();
+      }
+    });
+
+    if (typeof window.populateTargetCategoriesSelect === "function") {
+      try { window.populateTargetCategoriesSelect(); } catch (e) {}
+    }
+
+    alert(`🗑️ تم حذف "${catName}".`);
+  };
+
+  function patchCategoryDeleteButtons() {
+    try {
+      const tableBody = document.getElementById("admin-categories-table");
+      if (!tableBody) return;
+
+      Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
+        const cells = tr.querySelectorAll("td");
+        if (cells.length < 3) return;
+        const catName = (cells[0].textContent || "").trim();
+        const delBtn = cells[2].querySelector("button");
+        if (!delBtn || delBtn.dataset.realDelBound === "1") return;
+
+        delBtn.dataset.realDelBound = "1";
+        delBtn.removeAttribute("onclick");
+        delBtn.addEventListener("click", function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+
+          let isCustom = false;
+          let matchedId = "";
+          try {
+            const list = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+            if (Array.isArray(list)) {
+              const found = list.find(c => c && String(c.name || "").trim() === catName);
+              if (found) {
+                isCustom = true;
+                matchedId = found.id || "";
+              }
+            }
+          } catch (err) {}
+
+          window.deleteAdminCategoryRow(matchedId, catName, isCustom);
+        });
+      });
+    } catch (e) {}
+  }
+
+  setInterval(patchCategoryDeleteButtons, 500);
+  document.addEventListener("DOMContentLoaded", patchCategoryDeleteButtons);
+})();
