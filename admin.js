@@ -1691,3 +1691,57 @@ document.addEventListener("click", function(e) {
   setInterval(applyMtnPackages, 500);
   document.addEventListener("DOMContentLoaded", applyMtnPackages);
 })();
+// ==========================================
+// إعادة "قسم رئيسي" و"قسم فرعي" إلى قائمة "إضافة قسم" مع بقاء الأقسام الحالية
+// ==========================================
+
+(function restoreMainAndSubTypeOptions() {
+  const BASE_TYPES = ["قسم رئيسي", "قسم فرعي"];
+
+  function injectBaseTypesIntoDropdowns() {
+    try {
+      const adminBox = document.getElementById("admin-wrapper");
+      if (!adminBox) return;
+
+      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
+        s => s && s.id !== "supplier-target-category"
+      );
+
+      selects.forEach(sel => {
+        const existingTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
+        const missingBase = BASE_TYPES.filter(t => !existingTexts.includes(t));
+
+        if (missingBase.length > 0) {
+          const prevVal = sel.value;
+          const currentItems = Array.from(sel.options).map(o => ({
+            value: o.value,
+            text: (o.textContent || "").trim()
+          }));
+
+          const merged = [
+            ...BASE_TYPES.map(t => ({ value: t === "قسم رئيسي" ? "main" : "sub", text: t })),
+            ...currentItems.filter(it => !BASE_TYPES.includes(it.text))
+          ];
+
+          sel.innerHTML = merged
+            .map(
+              (item, idx) =>
+                `<option value="${item.value}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${item.text}</option>`
+            )
+            .join("");
+
+          if (prevVal) {
+            const matchOpt = Array.from(sel.options).find(
+              o => o.value === prevVal || (o.textContent || "").trim() === prevVal
+            );
+            if (matchOpt) sel.value = matchOpt.value;
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  injectBaseTypesIntoDropdowns();
+  setInterval(injectBaseTypesIntoDropdowns, 500);
+  document.addEventListener("DOMContentLoaded", injectBaseTypesIntoDropdowns);
+})();
