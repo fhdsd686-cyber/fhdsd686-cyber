@@ -1502,3 +1502,106 @@ document.addEventListener("click", function(e) {
   setInterval(hideDeletedFromStorefront, 500);
   document.addEventListener("DOMContentLoaded", hideDeletedFromStorefront);
 })();
+// ==========================================
+// عرض نفس الأقسام الموجودة في "الأقسام الحالية" داخل قائمة "إضافة قسم"
+// ==========================================
+
+(function syncCurrentCategoriesToAddSectionDropdown() {
+  function getActiveCategoriesFromTableOrStorage() {
+    let hidden = [];
+    try {
+      const h = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
+      if (Array.isArray(h)) hidden = h.map(x => String(x || "").trim());
+    } catch (e) {}
+
+    // 1. محاولة قراءة الأقسام الظاهرة حالياً في جدول "الأقسام الحالية"
+    const tableBody = document.getElementById("admin-categories-table");
+    if (tableBody) {
+      const rows = Array.from(tableBody.querySelectorAll("tr"));
+      const fromTable = rows
+        .map(tr => {
+          const td = tr.querySelector("td");
+          return td ? (td.textContent || "").trim() : "";
+        })
+        .filter(name => name && !hidden.includes(name));
+
+      if (fromTable.length > 0) {
+        return fromTable;
+      }
+    }
+
+    // 2. كخيار بديل إذا لم يفتح الجدول بعد: قراءة الأقسام الافتراضية + المضافة مع استبعاد المحذوفة
+    const defaults = [
+      "قسم الاشتراكات",
+      "قسم خدمات الرصيد السوري",
+      "خدمات السوشيال ميديا",
+      "قسم الإعلانات الممولة",
+      "قسم الرقام",
+      "قسم شحن التطبيقات",
+      "قسم شحن الألعاب"
+    ];
+
+    let customNames = [];
+    try {
+      const custom = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+      if (Array.isArray(custom)) {
+        customNames = custom.map(c => String((c && c.name) || "").trim()).filter(Boolean);
+      }
+    } catch (e) {}
+
+    const all = Array.from(new Set([...defaults, ...customNames]));
+    return all.filter(name => !hidden.includes(name));
+  }
+
+  function populateAddCategorySelect() {
+    try {
+      const adminBox = document.getElementById("admin-wrapper");
+      if (!adminBox) return;
+
+      const catNames = getActiveCategoriesFromTableOrStorage();
+      if (!catNames.length) return;
+
+      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
+        s => s && s.id !== "supplier-target-category"
+      );
+
+      selects.forEach(sel => {
+        const currentOptions = Array.from(sel.options).map(o => (o.textContent || "").trim());
+        const isSame =
+          currentOptions.length === catNames.length &&
+          currentOptions.every((val, idx) => val === catNames[idx]);
+
+        if (!isSame) {
+          const prevVal = sel.value;
+          sel.innerHTML = catNames
+            .map(
+              (name, idx) =>
+                `<option value="${name}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${name}</option>`
+            )
+            .join("");
+
+          if (prevVal && catNames.includes(prevVal)) {
+            sel.value = prevVal;
+          }
+        }
+
+        sel.style.setProperty("color", "#ffffff", "important");
+        sel.style.setProperty("background-color", "#0c1527", "important");
+      });
+    } catch (e) {}
+  }
+
+  document.addEventListener("click", function(e) {
+    const t = e.target;
+    if (!t) return;
+    const txt = ((t.closest("button, a, div, span")?.textContent) || t.textContent || "").trim();
+    if (txt.includes("إضافة قسم") || txt.includes("الأقسام الحالية") || txt === "admin") {
+      setTimeout(populateAddCategorySelect, 50);
+      setTimeout(populateAddCategorySelect, 250);
+    }
+  }, true);
+
+  populateAddCategorySelect();
+  setInterval(populateAddCategorySelect, 500);
+  document.addEventListener("DOMContentLoaded", populateAddCategorySelect);
+})();
