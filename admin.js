@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات والأقسام والرصيد
+// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات المباشر
 // ==========================================
 
 // 1. فتح وإغلاق لوحة التحكم
@@ -38,7 +38,6 @@ window.switchAdminSection = function(sectionId, evt) {
 
   if (sectionId === "categories") {
     window.loadAdminCategories();
-    populateAddCategoryTypeSelect();
   } else if (sectionId === "products") {
     window.loadAdminProductsTable();
   } else if (sectionId === "users") {
@@ -48,76 +47,25 @@ window.switchAdminSection = function(sectionId, evt) {
   }
 };
 
-// تجميع الأقسام (الأساسية + المضافة حديثاً)
-function getCombinedCategories() {
-  const baseCats = [
-    { id: "1", name: "قسم الاشتراكات", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "2", name: "قسم خدمات الرصيد السوري", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "3", name: "خدمات السوشيال ميديا", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "4", name: "قسم الإعلانات الممولة", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "5", name: "قسم الرقام", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "6", name: "قسم شحن التطبيقات", type: "main", typeLabel: "قسم رئيسي", image: "" },
-    { id: "7", name: "قسم شحن الألعاب", type: "main", typeLabel: "قسم رئيسي", image: "" }
-  ];
-
-  let extraCats = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-    if (Array.isArray(raw)) {
-      extraCats = raw.map((c, i) => ({
-        id: String(c.id || "extra_cat_" + i),
-        name: String(c.name || "قسم جديد"),
-        type: String(c.type || "main"),
-        typeLabel: String(c.typeLabel || c.type || "قسم رئيسي"),
-        image: String(c.image || "")
-      }));
-    }
-  } catch (e) {}
-
-  return [...baseCats, ...extraCats];
-}
-
-// تعبئة قائمة "النوع" في قسم إضافة قسم
-function populateAddCategoryTypeSelect() {
-  const types = [
-    { value: "main", label: "قسم رئيسي" },
-    { value: "sub", label: "قسم فرعي" },
-    { value: "balance", label: "خدمات الرصيد والوحدات" },
-    { value: "digital", label: "خدمات رقمية واشتراكات" }
-  ];
-
-  const selects = Array.from(document.querySelectorAll("select"));
-  selects.forEach(sel => {
-    if (!sel || sel.id === "supplier-target-category") return;
-    const labelTxt = (
-      (sel.previousElementSibling && sel.previousElementSibling.textContent) ||
-      (sel.parentElement && sel.parentElement.textContent) ||
-      ""
-    ).trim();
-    const hasOptions = Array.from(sel.options).some(o => (o.value || "").trim() !== "" && (o.textContent || "").trim() !== "");
-    if (!hasOptions || (labelTxt.includes("النوع") && sel.options.length <= 1)) {
-      const prev = sel.value;
-      sel.innerHTML = types.map((t, idx) => `<option value="${t.value}" ${idx === 0 ? "selected" : ""}>${t.label}</option>`).join("");
-      if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
-    }
-  });
-}
-
 // تعبئة قائمة اختيار القسم في تبويب جلب المنتجات من المورد
 function populateTargetCategoriesSelect() {
   const select = document.getElementById("supplier-target-category");
-  if (!select) return;
+  if (!select || select.options.length > 0) return;
 
-  const cats = getCombinedCategories();
-  const prev = select.value;
+  const cats = [
+    { id: "1", name: "قسم الاشتراكات" },
+    { id: "2", name: "قسم خدمات الرصيد السوري" },
+    { id: "3", name: "خدمات السوشيال ميديا" },
+    { id: "4", name: "قسم الإعلانات الممولة" },
+    { id: "5", name: "قسم الرقام" },
+    { id: "6", name: "قسم شحن التطبيقات" },
+    { id: "7", name: "قسم شحن الألعاب" }
+  ];
+
   select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
-  if (prev && Array.from(select.options).some(o => o.value === prev)) {
-    select.value = prev;
-  }
 }
 
-setInterval(populateTargetCategoriesSelect, 600);
-setInterval(populateAddCategoryTypeSelect, 600);
+setInterval(populateTargetCategoriesSelect, 500);
 
 // عرض قائمة المنتجات داخل حاوية النتائج
 function renderSupplierProductsList(container, products) {
@@ -167,6 +115,7 @@ window.searchSupplierCatalog = async function() {
   let data = null;
   let fetchedSuccessfully = false;
 
+  // أولاً: محاولة عبر Worker
   try {
     const response = await fetch(workerProxy, { method: "GET" });
     const rawText = await response.text();
@@ -177,6 +126,7 @@ window.searchSupplierCatalog = async function() {
     }
   } catch (e) {}
 
+  // ثانياً: محاولة مباشرة إذا لم ينجح الـ Worker
   if (!fetchedSuccessfully) {
     try {
       const directUrl = apiToken
@@ -255,8 +205,7 @@ window.importSingleProductToStore = function(encodedProd) {
     localProducts.push(newProduct);
     if (typeof setDB === "function") setDB("products", localProducts);
     localStorage.setItem("products", JSON.stringify(localProducts));
-    if (typeof window.loadAdminProductsTable === "function") window.loadAdminProductsTable();
-    alert(`✅ تم إضافة "${newProduct.name}" إلى قسم "${categoryName}" بنجاح!`);
+    alert("✅ تم إضافة المنتج للمتجر بنجاح!");
   } catch (e) {
     console.error(e);
     alert("⚠️ حدث خطأ أثناء إضافة المنتج.");
@@ -268,14 +217,22 @@ window.loadAdminCategories = function() {
   const tableBody = document.getElementById("admin-categories-table");
   if (!tableBody) return;
 
-  const allCats = getCombinedCategories();
+  const defaultCategories = [
+    { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
+    { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
+    { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
+    { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
+    { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
+    { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
+    { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
+  ];
 
-  tableBody.innerHTML = allCats.map(cat => `
+  tableBody.innerHTML = defaultCategories.map(cat => `
     <tr>
       <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
-      <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.typeLabel || cat.type}</td>
+      <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.type}</td>
       <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-        <button type="button" onclick="alert('قسم محفوظ')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
+        <button onclick="alert('قسم أساسي')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
       </td>
     </tr>
   `).join("");
@@ -369,7 +326,7 @@ window.loadAdminProductsTable = async function() {
         <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${cat}</td>
         <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${sup} / $${fin}</td>
         <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
-          <button type="button" onclick="deleteAdminProduct('${p.id || ""}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
+          <button onclick="deleteAdminProduct('${p.id || ""}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
         </td>
       </tr>
     `;
@@ -703,8 +660,8 @@ function syncViewAccountButtons() {
 
 const usersObserverTarget = document.getElementById("admin-users-list");
 if (usersObserverTarget && typeof MutationObserver !== "undefined") {
-  const usersBtnObserver = new MutationObserver(() => syncViewAccountButtons());
-  usersBtnObserver.observe(usersObserverTarget, { childList: true, subtree: true });
+  const observer = new MutationObserver(() => syncViewAccountButtons());
+  observer.observe(usersObserverTarget, { childList: true, subtree: true });
 }
 
 setInterval(syncViewAccountButtons, 500);
@@ -724,46 +681,12 @@ localStorage.setItem = function(k, v) {
   }
 };
 
-// 10. تفعيل الأزرار والتبويبات عند النقر + حفظ القسم الجديد
+// 10. تفعيل الأزرار والتبويبات عند النقر
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
   const btn = target.closest("button, .admin-nav-item");
   const text = ((btn && btn.innerText) || target.innerText || "").trim();
-
-  if (text === "إضافة قسم") {
-    const scope = (btn && btn.closest("section, form, .card, .panel")) || document.body;
-    const textInputs = Array.from(scope.querySelectorAll("input[type='text'], input[type='url'], input:not([type])"));
-    const typeSelect = Array.from(scope.querySelectorAll("select")).find(s => s.id !== "supplier-target-category");
-
-    const nameInput = textInputs[0] || null;
-    const imgInput = textInputs[1] || null;
-    const catName = nameInput && nameInput.value ? nameInput.value.trim() : "";
-    const catImg = imgInput && imgInput.value ? imgInput.value.trim() : "";
-    const catType = (typeSelect && typeSelect.value) || "main";
-    const catTypeLabel = (typeSelect && typeSelect.options && typeSelect.options[typeSelect.selectedIndex] ? typeSelect.options[typeSelect.selectedIndex].text : "") || "قسم رئيسي";
-
-    if (catName) {
-      let current = [];
-      try {
-        current = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-      } catch (err) {}
-      if (!Array.isArray(current)) current = [];
-      current.push({
-        id: "cat_" + Date.now(),
-        name: catName,
-        type: catType,
-        typeLabel: catTypeLabel,
-        image: catImg
-      });
-      _origLocalSetItem("custom_categories", JSON.stringify(current));
-      if (nameInput) nameInput.value = "";
-      if (imgInput) imgInput.value = "";
-      populateTargetCategoriesSelect();
-      window.loadAdminCategories();
-      alert(`✅ تم إضافة "${catName}" (${catTypeLabel}) بنجاح.`);
-    }
-  }
 
   if (text.includes("حفظ المورد") || text.includes("جلب المنتجات")) {
     window.fetchFromExternalSupplierAPI();
@@ -987,275 +910,3 @@ document.addEventListener("click", function(e) {
     }
   }, true);
 })();
-
-// 13. عرض الأقسام والمنتجات المضافة في مكانها الصحيح + حصر باقات الرصيد بقسم الرصيد فقط
-window.formatCleanNumber = function(val, maxDecimals = 2) {
-  const num = parseFloat(val);
-  if (isNaN(num)) return "0";
-  return Number(num.toFixed(maxDecimals)).toString();
-};
-
-window.formatFixedDecimal = function(val, decimals = 2) {
-  const num = parseFloat(val);
-  if (isNaN(num)) return (0).toFixed(decimals);
-  return num.toFixed(decimals);
-};
-
-(function syncCleanStorefrontAndBalanceOnly() {
-  const PACKAGE_RATES = {
-    mtn: [
-      { amt: 10, syp: 10.93 },
-      { amt: 12, syp: 13.08 },
-      { amt: 15, syp: 16.35 },
-      { amt: 20, syp: 21.80 },
-      { amt: 25, syp: 27.25 },
-      { amt: 30, syp: 32.70 },
-      { amt: 4500, syp: 4905.00 },
-      { amt: 4800, syp: 5232.00 },
-      { amt: 5000, syp: 5450.00 }
-    ],
-    syriatel: [
-      { amt: 1.92, syp: 2.065 },
-      { amt: 2.88, syp: 3.097 },
-      { amt: 3.84, syp: 4.130 },
-      { amt: 4.8, syp: 5.162 },
-      { amt: 5.76, syp: 6.195 },
-      { amt: 9.61, syp: 10.336 },
-      { amt: 20.19, syp: 21.714 },
-      { amt: 62.5, syp: 67.219 },
-      { amt: 192.3, syp: 206.780 }
-    ]
-  };
-
-  function isNonBalanceService() {
-    const bodyText = (document.body && document.body.innerText) || "";
-    const lower = bodyText.toLowerCase();
-    const nonBalance = [
-      "شحن الألعاب", "شحن التطبيقات", "الاشتراكات", "السوشيال ميديا",
-      "الإعلانات الممولة", "الارقام", "الأرقام", "pubg", "free fire",
-      "honkai", "jades", "vng", "tiktok", "instagram", "netflix", "spotify"
-    ];
-    return nonBalance.some(k => lower.includes(k));
-  }
-
-  function renderAddedItemsInMatchingSection() {
-    const bodyText = (document.body && document.body.innerText) || "";
-    if (bodyText.includes("لوحة إدارة النظام")) return;
-
-    // إزالة أي عناصر مكررة سبق حقنها
-    document.querySelectorAll("[data-shams-injected='1']").forEach(el => el.remove());
-
-    const sampleCard = Array.from(document.querySelectorAll("div, a, button, li")).find(el => {
-      const txt = (el.textContent || "").trim();
-      return (txt === "رصيد MTN" || txt === "ChatGPT" || txt === "متابعين تيكتوك") && el.offsetParent !== null && el.children.length <= 4;
-    });
-
-    const grid = sampleCard ? sampleCard.parentElement : null;
-    if (!grid) return;
-
-    const isSyrianBalanceCat = bodyText.includes("قسم خدمات الرصيد السوري") && !isNonBalanceService();
-
-    // إظهار رصيد Syriatel داخل قسم خدمات الرصيد السوري فقط
-    if (isSyrianBalanceCat && !bodyText.includes("رصيد Syriatel")) {
-      const syrCard = sampleCard.cloneNode(true);
-      syrCard.setAttribute("data-shams-injected", "1");
-      syrCard.style.cursor = "pointer";
-
-      Array.from(syrCard.querySelectorAll("*")).forEach(n => {
-        if (n.children.length === 0) {
-          const t = (n.textContent || "").trim();
-          if (t === "رصيد MTN" || t === "ChatGPT" || t === "متابعين تيكتوك") n.textContent = "رصيد Syriatel";
-        }
-      });
-
-      syrCard.querySelectorAll("img").forEach(img => {
-        const badge = document.createElement("div");
-        badge.style.cssText = `
-          width: 100%; aspect-ratio: 1 / 1; border-radius: 16px;
-          background: linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #450a0a 100%);
-          border: 2px solid rgba(248, 113, 113, 0.7);
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          color: #fff; font-weight: 800; text-align: center; padding: 8px; box-sizing: border-box;
-        `;
-        badge.innerHTML = `<div style="font-size:1.1rem;">Syriatel</div><div style="font-size:0.75rem; opacity:0.9; margin-top:4px;">رصيد وحدات</div>`;
-        img.replaceWith(badge);
-      });
-
-      syrCard.addEventListener("click", e => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof window.openBalanceRechargeModal === "function") {
-          window.openBalanceRechargeModal("syriatel");
-        } else {
-          alert("رصيد Syriatel");
-        }
-      });
-
-      grid.appendChild(syrCard);
-    }
-
-    // إظهار الأقسام المضافة حديثاً في واجهة الأقسام
-    let customCats = [];
-    try {
-      customCats = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-    } catch (e) {}
-
-    if (Array.isArray(customCats) && customCats.length && !bodyText.includes("رجوع للأقسام")) {
-      customCats.forEach(cat => {
-        if (!cat || !cat.name) return;
-        const alreadyExists = Array.from(grid.children).some(ch => (ch.textContent || "").trim() === String(cat.name).trim());
-        if (alreadyExists) return;
-
-        const cCard = sampleCard.cloneNode(true);
-        cCard.setAttribute("data-shams-injected", "1");
-        cCard.style.cursor = "pointer";
-        Array.from(cCard.querySelectorAll("*")).forEach(n => {
-          if (n.children.length === 0) {
-            const t = (n.textContent || "").trim();
-            if (t === "رصيد MTN" || t === "ChatGPT" || t === "متابعين تيكتوك") n.textContent = cat.name;
-          }
-        });
-        cCard.addEventListener("click", e => {
-          e.preventDefault();
-          e.stopPropagation();
-          alert(`📂 ${cat.name}`);
-        });
-        grid.appendChild(cCard);
-      });
-    }
-
-    // إظهار المنتجات المضافة حديثاً داخل القسم المطابق لها فقط
-    let products = [];
-    try {
-      products = JSON.parse(localStorage.getItem("products") || "[]");
-    } catch (e) {}
-
-    if (Array.isArray(products) && products.length) {
-      products.forEach(prod => {
-        if (!prod || !prod.name) return;
-        const catName = String(prod.categoryName || "").trim();
-        const isInTargetCat = catName ? bodyText.includes(catName) : String(prod.categoryId || "") === "2";
-        if (!isInTargetCat) return;
-
-        const alreadyExists = Array.from(grid.children).some(ch => (ch.textContent || "").trim() === String(prod.name).trim());
-        if (alreadyExists) return;
-
-        const pCard = sampleCard.cloneNode(true);
-        pCard.setAttribute("data-shams-injected", "1");
-        pCard.style.cursor = "pointer";
-        Array.from(pCard.querySelectorAll("*")).forEach(n => {
-          if (n.children.length === 0) {
-            const t = (n.textContent || "").trim();
-            if (t === "رصيد MTN" || t === "ChatGPT" || t === "متابعين تيكتوك") n.textContent = prod.name;
-          }
-        });
-        pCard.addEventListener("click", e => {
-          e.preventDefault();
-          e.stopPropagation();
-          alert(`🛍️ ${prod.name}\nالسعر: $${parseFloat(prod.priceUSD || prod.price || 0).toFixed(2)}`);
-        });
-        grid.appendChild(pCard);
-      });
-    }
-  }
-
-  function updateBalanceFormOnly() {
-    if (isNonBalanceService()) return;
-    const bodyText = (document.body && document.body.innerText) || "";
-    const lower = bodyText.toLowerCase();
-
-    const isBalancePage =
-      bodyText.includes("رصيد MTN") ||
-      bodyText.includes("رصيد Syriatel") ||
-      lower.includes("mtn balance") ||
-      lower.includes("syriatel balance");
-
-    if (!isBalancePage) return;
-
-    const isSyriatel = lower.includes("syriatel") || bodyText.includes("سيريتل");
-    const isMtn = !isSyriatel;
-    const pkgs = isSyriatel ? PACKAGE_RATES.syriatel : PACKAGE_RATES.mtn;
-
-    document.querySelectorAll("input, label, div, span, p").forEach(el => {
-      const txt = (el.textContent || "").trim();
-      const isQtyLabel = txt.includes("الكمية المطلوبة");
-      const isQtyInput = el.tagName === "INPUT" && (
-        el.type === "number" ||
-        (el.id || "").toLowerCase().includes("qty") ||
-        (el.name || "").toLowerCase().includes("qty") ||
-        (el.placeholder || "").includes("كمية")
-      );
-
-      if (isQtyLabel || isQtyInput) {
-        const box = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
-        if (box && !box.querySelector("select")) {
-          box.style.setProperty("display", "none", "important");
-        } else if (el.tagName === "INPUT") {
-          el.style.setProperty("display", "none", "important");
-        }
-      }
-    });
-
-    const selects = Array.from(document.querySelectorAll("select"));
-    selects.forEach(sel => {
-      if (sel.dataset.shamsPkgReady === "1") return;
-      const sampleText = Array.from(sel.options).map(o => o.text).join(" ");
-      if (sampleText.includes("للوحدة") || sampleText.includes("MTN") || sampleText.includes("Syriatel") || sampleText.includes("باقة") || sel.options.length > 0) {
-        sel.dataset.shamsPkgReady = "1";
-        sel.innerHTML = pkgs.map((p, idx) => {
-          const amtStr = isMtn ? String(Math.trunc(p.amt)) : window.formatCleanNumber(p.amt, 2);
-          const priceStr = isSyriatel ? window.formatFixedDecimal(p.syp, 3) : window.formatFixedDecimal(p.syp, 2);
-          return `<option value="${amtStr}" data-syp="${p.syp}" ${idx === 0 ? "selected" : ""}>باقة ${amtStr} (${priceStr} ل.س)</option>`;
-        }).join("");
-
-        const syncPrice = () => {
-          const opt = sel.options[sel.selectedIndex];
-          if (!opt) return;
-          const sypNum = parseFloat(opt.getAttribute("data-syp") || "0");
-          const formatted = isSyriatel ? window.formatFixedDecimal(sypNum, 3) : window.formatFixedDecimal(sypNum, 2);
-
-          Array.from(document.querySelectorAll("*")).forEach(node => {
-            if (node.children.length === 0) {
-              const t = (node.textContent || "").trim();
-              if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && !t.includes("4346.98")) {
-                node.textContent = `${formatted} ل.س`;
-              }
-            }
-          });
-        };
-
-        sel.addEventListener("change", syncPrice);
-        syncPrice();
-      }
-    });
-
-    const btns = Array.from(document.querySelectorAll("button, input[type='submit']"));
-    const buyBtn = btns.find(b => {
-      const t = ((b.textContent || b.value || "")).trim();
-      return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري") || t === "شراء";
-    });
-
-    if (buyBtn && buyBtn.dataset.shamsActionReady !== "1") {
-      buyBtn.dataset.shamsActionReady = "1";
-      if (buyBtn.tagName === "INPUT") {
-        buyBtn.value = "شراء";
-      } else {
-        buyBtn.textContent = "شراء";
-      }
-      buyBtn.style.setProperty("background", "#eab308", "important");
-      buyBtn.style.setProperty("color", "#09090b", "important");
-      buyBtn.style.setProperty("font-weight", "800", "important");
-
-      if (!document.getElementById("shams-cancel-btn")) {
-        const cancelBtn = document.createElement("button");
-        cancelBtn.type = "button";
-        cancelBtn.id = "shams-cancel-btn";
-        cancelBtn.textContent = "إلغاء";
-        cancelBtn.style.cssText = `
-          display: block;
-          width: 100%;
-          margin-top: 10px;
-          padding: 11px 16px;
-          border-radius: 12px;
-          background: transparent;
-         
