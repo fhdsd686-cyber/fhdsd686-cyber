@@ -1,57 +1,23 @@
 // ==========================================
-// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات وقسم الرصيد
+// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات المباشر
 // ==========================================
 
-// 0. حماية فتح وإغلاق لوحة التحكم من أي خطأ لاحق
-(function setupAdminAccessSafely() {
-  function findAdminEl() {
-    return (
-      document.getElementById("admin-wrapper") ||
-      document.querySelector("[id*='admin-panel'], [id*='adminModal'], [class*='admin-wrapper'], [class*='admin-panel']")
-    );
+// 1. فتح وإغلاق لوحة التحكم
+window.openAdminPanel = function() {
+  const adminWrapper = document.getElementById("admin-wrapper");
+  if (adminWrapper) {
+    adminWrapper.classList.remove("hidden");
   }
+};
 
-  window.openAdminPanel = function() {
-    try {
-      const el = findAdminEl();
-      if (!el) return;
-      el.classList.remove("hidden", "hide", "d-none");
-      el.style.setProperty("display", "block", "important");
-      el.style.setProperty("visibility", "visible", "important");
-      el.style.setProperty("opacity", "1", "important");
-      el.style.setProperty("z-index", "999999", "important");
-    } catch (e) {}
-  };
+window.closeAdminPanel = function() {
+  const adminWrapper = document.getElementById("admin-wrapper");
+  if (adminWrapper) {
+    adminWrapper.classList.add("hidden");
+  }
+};
 
-  window.closeAdminPanel = function() {
-    try {
-      const el = findAdminEl();
-      if (!el) return;
-      el.classList.add("hidden");
-      el.style.setProperty("display", "none", "important");
-    } catch (e) {}
-  };
-
-  document.addEventListener("click", function(e) {
-    try {
-      const target = e.target;
-      if (!target) return;
-      const btn = target.closest("button, a, div, span");
-      const txt = (((btn && btn.textContent) || target.textContent) || "").trim();
-      const clsId = ((((btn && (btn.id || btn.className)) || target.id || target.className) || "") + "").toLowerCase();
-
-      if (txt === "admin" || txt.includes("لوحة الإدارة") || txt.includes("لوحة التحكم") || clsId.includes("open-admin") || clsId.includes("admin-btn")) {
-        window.openAdminPanel();
-      }
-
-      if (txt.includes("خروج من الإدارة")) {
-        window.closeAdminPanel();
-      }
-    } catch (e) {}
-  }, true);
-})();
-
-// 1. التنقل بين أقسام لوحة التحكم
+// 2. التنقل بين أقسام لوحة التحكم
 window.switchAdminSection = function(sectionId, evt) {
   const sections = document.querySelectorAll(".admin-content-area section");
   sections.forEach(sec => sec.classList.add("hidden"));
@@ -99,7 +65,7 @@ function populateTargetCategoriesSelect() {
   select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
 }
 
-setInterval(populateTargetCategoriesSelect, 700);
+setInterval(populateTargetCategoriesSelect, 500);
 
 // عرض قائمة المنتجات داخل حاوية النتائج
 function renderSupplierProductsList(container, products) {
@@ -116,7 +82,7 @@ function renderSupplierProductsList(container, products) {
   `).join("");
 }
 
-// 2. البحث وجلب الخدمات من المورد
+// 3. البحث وجلب الخدمات من المورد (محاولة الـ Worker ثم المسار المباشر)
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
@@ -149,6 +115,7 @@ window.searchSupplierCatalog = async function() {
   let data = null;
   let fetchedSuccessfully = false;
 
+  // أولاً: محاولة عبر Worker
   try {
     const response = await fetch(workerProxy, { method: "GET" });
     const rawText = await response.text();
@@ -159,6 +126,7 @@ window.searchSupplierCatalog = async function() {
     }
   } catch (e) {}
 
+  // ثانياً: محاولة مباشرة إذا لم ينجح الـ Worker
   if (!fetchedSuccessfully) {
     try {
       const directUrl = apiToken
@@ -215,7 +183,7 @@ window.fetchFromExternalSupplierAPI = function() {
   window.searchSupplierCatalog();
 };
 
-// 3. إضافة منتج منفرد للمتجر
+// 4. إضافة منتج منفرد للمتجر
 window.importSingleProductToStore = function(encodedProd) {
   try {
     const prod = JSON.parse(decodeURIComponent(encodedProd));
@@ -244,7 +212,7 @@ window.importSingleProductToStore = function(encodedProd) {
   }
 };
 
-// 4. تحميل وعرض الأقسام الحالية في جدول الإدارة
+// 5. تحميل وعرض الأقسام الحالية في جدول الإدارة
 window.loadAdminCategories = function() {
   const tableBody = document.getElementById("admin-categories-table");
   if (!tableBody) return;
@@ -264,13 +232,13 @@ window.loadAdminCategories = function() {
       <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
       <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.type}</td>
       <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-        <button type="button" onclick="alert('قسم أساسي')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
+        <button onclick="alert('قسم أساسي')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
       </td>
     </tr>
   `).join("");
 };
 
-// 5. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
+// 6. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
 function findStorageItems(keywords) {
   const results = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -358,7 +326,7 @@ window.loadAdminProductsTable = async function() {
         <td style="padding:10px; color:#cbd5e1; border-bottom:1px solid rgba(255,255,255,0.1);">${cat}</td>
         <td style="padding:10px; color:#38bdf8; border-bottom:1px solid rgba(255,255,255,0.1);">$${sup} / $${fin}</td>
         <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
-          <button type="button" onclick="deleteAdminProduct('${p.id || ""}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
+          <button onclick="deleteAdminProduct('${p.id || ""}', ${idx})" style="background:#ef4444; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;">حذف</button>
         </td>
       </tr>
     `;
@@ -476,7 +444,7 @@ function updateUserInStorages(targetUser, mutatorFn) {
   }
 }
 
-// 6. نافذة عرض الحساب
+// 7. نافذة عرض الحساب (الرصيد، كلمة السر، تاريخ الإنشاء، الحظر، الحذف)
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -507,7 +475,7 @@ window.openUserBalanceModal = function(userIndex) {
   modal.innerHTML = `
     <div style="width:100%; max-width:360px; background:#0b1329; border:1.5px solid rgba(56,189,248,0.35); border-radius:20px; padding:20px; color:#fff; text-align:right; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h4 style="margin:0; font-size:1.05rem; color:#38bdf8;">تفاصيل وتعديل رصيد الحساب</h4>
+        <h4 style="margin:0; font-size:1.05rem; color:#38bdf8;"><i class="fa-solid fa-user-gear"></i> تفاصيل وتعديل رصيد الحساب</h4>
         <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#ef4444; color:#fff; border:none; width:28px; height:28px; border-radius:50%; cursor:pointer; font-weight:bold;">✕</button>
       </div>
 
@@ -526,8 +494,12 @@ window.openUserBalanceModal = function(userIndex) {
       <input type="number" step="any" id="new-user-balance-input" value="${currentBal.toFixed(2)}" style="width:100%; background:#050b18; border:1.5px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px 12px; color:#fff; font-size:0.95rem; outline:none; box-sizing:border-box; margin-bottom:12px;">
 
       <div style="display:flex; gap:8px; margin-bottom:8px;">
-        <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">حفظ الرصيد</button>
-        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#1e293b; color:#e2e8f0; border:none; padding:11px 14px; border-radius:12px; font-weight:bold; cursor:pointer;">إلغاء</button>
+        <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">
+          <i class="fa-solid fa-check"></i> حفظ الرصيد
+        </button>
+        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#1e293b; color:#e2e8f0; border:none; padding:11px 14px; border-radius:12px; font-weight:bold; cursor:pointer;">
+          إلغاء
+        </button>
       </div>
 
       <div style="display:flex; gap:8px;">
@@ -645,7 +617,7 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   }
 };
 
-// 7. منع تكرار أزرار "عرض الحساب"
+// 8. منع تكرار أزرار "عرض الحساب" وربطها بنافذة تعديل الرصيد
 function syncViewAccountButtons() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
@@ -692,9 +664,9 @@ if (usersObserverTarget && typeof MutationObserver !== "undefined") {
   observer.observe(usersObserverTarget, { childList: true, subtree: true });
 }
 
-setInterval(syncViewAccountButtons, 700);
+setInterval(syncViewAccountButtons, 500);
 
-// 8. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
+// 9. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
 const _origLocalSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(k, v) {
   _origLocalSetItem(k, v);
@@ -709,7 +681,7 @@ localStorage.setItem = function(k, v) {
   }
 };
 
-// 9. تفعيل الأزرار والتبويبات عند النقر
+// 10. تفعيل الأزرار والتبويبات عند النقر
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
@@ -737,7 +709,7 @@ document.addEventListener("click", function(e) {
   }
 });
 
-// 10. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
+// 11. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
 (function ensureAdminAccountAndOverride() {
   const ADMIN_USER = "Mohannad";
   const ADMIN_PASS = "123456";
@@ -831,7 +803,7 @@ document.addEventListener("click", function(e) {
   setInterval(() => {
     seedAdminUser();
     forceAdminCredsInStorage();
-  }, 1800);
+  }, 1500);
 
   const origAlert = window.alert.bind(window);
   window.alert = function(msg) {
@@ -856,7 +828,7 @@ document.addEventListener("click", function(e) {
   };
 })();
 
-// 11. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
+// 12. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
 (function enforceBannedAccountLock() {
   function isCurrentUserBanned() {
     const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
@@ -939,100 +911,227 @@ document.addEventListener("click", function(e) {
   }, true);
 })();
 
-// 12. قسم الرصيد فقط: إخفاء حقل الكمية + أزرار (شراء / إلغاء) + أرقام صحيحة لـ MTN وعشرية لـ Syriatel
-(function applyRechargeSectionChangesOnly() {
-  function syncRechargeUI() {
+// 13. تصميم شمس وقائمة باقات Syriatel الكاملة + MTN على صفحات الرصيد فقط
+(function applyShamsRechargeDesign() {
+  const SYRIATEL_AMOUNTS = [
+    1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 23.07, 24.03, 25.96,
+    30.76, 40.38, 45.19, 48.07, 52.88, 62.5, 68.26, 72.11, 77.88, 81.73,
+    86.53, 96.15, 100.96, 105.76, 115.38, 130.76, 144.23, 160.57, 163.46,
+    173.07, 183.65, 192.3, 211.53, 240.38, 288.46, 317.3, 370.19, 432.69,
+    480.76, 576.92, 721.15, 769.23, 951.92
+  ];
+
+  const MTN_AMOUNTS = [10, 12, 15, 20, 25, 30, 4500, 4800, 5000, 5500, 6000, 7200];
+
+  const RATES = {
+    syriatel: {
+      usdPerUnit: 0.00677,
+      sypPerUnit: 1.06875,
+      usdDecimals: 3,
+      sypDecimals: 3
+    },
+    mtn: {
+      usdPerUnit: 0.0067,
+      sypPerUnit: 1.093,
+      usdDecimals: 3,
+      sypDecimals: 2
+    }
+  };
+
+  function formatSyriatelNum(val) {
+    const n = parseFloat(val);
+    if (isNaN(n)) return "0";
+    return Number(n.toFixed(2)).toString();
+  }
+
+  function formatMtnNum(val) {
+    const n = parseFloat(val);
+    if (isNaN(n)) return "0";
+    return String(Math.trunc(n));
+  }
+
+  function isExcludedNonBalance() {
+    const txt = ((document.body && document.body.innerText) || "").toLowerCase();
+    const blocked = [
+      "شحن الألعاب", "شحن التطبيقات", "الاشتراكات", "السوشيال ميديا",
+      "الإعلانات الممولة", "الارقام", "الأرقام", "pubg", "free fire",
+      "honkai", "jades", "vng", "tiktok", "instagram", "netflix", "spotify"
+    ];
+    return blocked.some(w => txt.includes(w));
+  }
+
+  function buildOrEnhanceShamsCard() {
     try {
+      if (isExcludedNonBalance()) return;
+
       const bodyText = (document.body && document.body.innerText) || "";
       const lower = bodyText.toLowerCase();
-
-      const nonBalance = [
-        "شحن الألعاب", "شحن التطبيقات", "الاشتراكات", "السوشيال ميديا",
-        "الإعلانات الممولة", "الارقام", "الأرقام", "pubg", "free fire",
-        "honkai", "jades", "vng", "tiktok", "instagram", "netflix", "spotify"
-      ];
-      if (nonBalance.some(k => lower.includes(k))) return;
-
-      const isBalancePage =
-        bodyText.includes("رصيد MTN") ||
-        bodyText.includes("رصيد Syriatel") ||
-        lower.includes("mtn balance") ||
-        lower.includes("syriatel balance");
-      if (!isBalancePage) return;
-
       const isSyriatel = lower.includes("syriatel") || bodyText.includes("سيريتل");
-      const isMtn = !isSyriatel;
+      const isMtn = !isSyriatel && (bodyText.includes("رصيد MTN") || lower.includes("mtn"));
 
-      // إخفاء حقل الكمية المطلوبة
+      if (!isSyriatel && !isMtn) return;
+
+      const hasFormContext =
+        bodyText.includes("رقم الهاتف") ||
+        bodyText.includes("اختر الباقة") ||
+        bodyText.includes("الكمية المطلوبة") ||
+        bodyText.includes("تأكيد الطلب") ||
+        bodyText.includes("شراء") ||
+        bodyText.includes("أدخل الرقم بدون النداء");
+
+      if (!hasFormContext) return;
+
+      const netKey = isSyriatel ? "syriatel" : "mtn";
+      const cfg = RATES[netKey];
+      const rawList = isSyriatel ? SYRIATEL_AMOUNTS : MTN_AMOUNTS;
+
+      // إخفاء أي حقل كمية رقمي منفصل
       document.querySelectorAll("input, label, div, span, p").forEach(el => {
-        const txt = (el.textContent || "").trim();
-        const isQtyLabel = txt.includes("الكمية المطلوبة");
-        const isQtyInput = el.tagName === "INPUT" && (
-          el.type === "number" ||
-          (el.id || "").toLowerCase().includes("qty") ||
-          (el.name || "").toLowerCase().includes("qty") ||
-          (el.placeholder || "").includes("كمية")
-        );
+        const t = (el.textContent || "").trim();
+        const isQtyLbl = t.includes("الكمية المطلوبة");
+        const isQtyInp =
+          el.tagName === "INPUT" &&
+          (el.type === "number" ||
+            (el.id || "").toLowerCase().includes("qty") ||
+            (el.name || "").toLowerCase().includes("qty") ||
+            (el.placeholder || "").includes("كمية"));
 
-        if (isQtyLabel || isQtyInput) {
-          const box = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
-          if (box && !box.querySelector("select")) {
-            box.style.setProperty("display", "none", "important");
+        if (isQtyLbl || isQtyInp) {
+          const wrap = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
+          if (wrap && !wrap.querySelector("select")) {
+            wrap.style.setProperty("display", "none", "important");
           } else if (el.tagName === "INPUT") {
             el.style.setProperty("display", "none", "important");
           }
         }
       });
 
-      // ضبط قيم الباقات (أرقام صحيحة لـ MTN، فواصل عشرية لـ Syriatel)
-      document.querySelectorAll("select").forEach(sel => {
-        Array.from(sel.options).forEach(opt => {
-          const num = parseFloat(opt.value);
-          if (!isNaN(num)) {
-            if (isMtn) {
-              const intStr = String(Math.trunc(num));
-              opt.value = intStr;
-              if (/^\d+(\.\d+)?$/.test(opt.text.trim())) {
-                opt.text = intStr;
-              }
-            } else if (isSyriatel) {
-              const decStr = Number(num.toFixed(2)).toString();
-              opt.value = decStr;
-              if (/^\d+(\.\d+)?$/.test(opt.text.trim())) {
-                opt.text = decStr;
+      // تحديث القوائم المنسدلة بباقات Syriatel الكاملة أو MTN الصحيحة
+      const selects = Array.from(document.querySelectorAll("select")).filter(
+        s => s.id !== "supplier-target-category" && !s.closest("#admin-wrapper")
+      );
+
+      selects.forEach(sel => {
+        if (sel.dataset.shamsFullListApplied === "1") return;
+        sel.dataset.shamsFullListApplied = "1";
+
+        sel.innerHTML = rawList
+          .map((amt, idx) => {
+            const label = isSyriatel ? formatSyriatelNum(amt) : formatMtnNum(amt);
+            return `<option value="${label}" ${idx === 0 ? "selected" : ""}>${label}</option>`;
+          })
+          .join("");
+
+        sel.style.setProperty("background-color", "#18181b", "important");
+        sel.style.setProperty("color", "#ffffff", "important");
+        sel.style.setProperty("font-weight", "700", "important");
+
+        const refreshTotals = () => {
+          const qty = parseFloat(sel.value) || 0;
+          const usdStr = (qty * cfg.usdPerUnit).toFixed(cfg.usdDecimals);
+          const sypStr = (qty * cfg.sypPerUnit).toFixed(cfg.sypDecimals);
+
+          const usdBox = document.getElementById("shams-live-usd");
+          const sypBox = document.getElementById("shams-live-syp");
+          if (usdBox) usdBox.textContent = `$ ${usdStr}`;
+          if (sypBox) sypBox.textContent = sypStr;
+
+          Array.from(document.querySelectorAll("*")).forEach(node => {
+            if (node.children.length === 0) {
+              const txt = (node.textContent || "").trim();
+              if (/^\d+(\.\d+)?\s*ل\.س$/.test(txt) && !txt.includes("4292.41")) {
+                node.textContent = `${sypStr} ل.س`;
               }
             }
-          }
-        });
+          });
+        };
+
+        sel.addEventListener("change", refreshTotals);
+        refreshTotals();
       });
 
-      // تحويل زر التأكيد إلى "شراء" وإضافة زر "إلغاء"
-      const btns = Array.from(document.querySelectorAll("button, input[type='submit']"));
-      const buyBtn = btns.find(b => {
+      // إضافة شارة السعر الصفراء بأسلوب شمس
+      const anchorSelect = selects[0];
+      const cardContainer = anchorSelect ? anchorSelect.closest("form, section, .card, .box, .panel") || anchorSelect.parentElement : null;
+
+      if (cardContainer && !cardContainer.querySelector("#shams-header-badge")) {
+        const firstVal = parseFloat((anchorSelect && anchorSelect.value) || rawList[0] || 0) || 0;
+        const initUsd = (firstVal * cfg.usdPerUnit).toFixed(cfg.usdDecimals);
+        const initSyp = (firstVal * cfg.sypPerUnit).toFixed(cfg.sypDecimals);
+
+        const headerRow = document.createElement("div");
+        headerRow.id = "shams-header-badge";
+        headerRow.style.cssText = `
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 14px;
+          gap: 12px;
+        `;
+
+        const titleSide = document.createElement("div");
+        titleSide.style.cssText = `
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 1.05rem;
+          font-weight: 800;
+          color: #ffffff;
+        `;
+        titleSide.innerHTML = isSyriatel
+          ? `<span>رصيد Syriatel</span><span style="color:#a1a1aa;">♥</span>`
+          : `<span>رصيد MTN</span><span style="color:#facc15;">♥</span>`;
+
+        const priceBadge = document.createElement("div");
+        priceBadge.style.cssText = `
+          background: #eab308;
+          color: #09090b;
+          border-radius: 14px;
+          padding: 8px 14px;
+          font-weight: 800;
+          text-align: center;
+          line-height: 1.3;
+          min-width: 84px;
+        `;
+        priceBadge.innerHTML = `
+          <div id="shams-live-usd" style="font-size:0.95rem;">$ ${initUsd}</div>
+          <div id="shams-live-syp" style="font-size:0.85rem;">${initSyp}</div>
+          <div style="font-size:0.72rem; font-weight:800;">SYP</div>
+        `;
+
+        headerRow.appendChild(titleSide);
+        headerRow.appendChild(priceBadge);
+        cardContainer.insertBefore(headerRow, cardContainer.firstChild);
+      }
+
+      // ضبط أزرار شراء وإلغاء وصندوق الملاحظات بأسلوب شمس
+      const allBtns = Array.from(document.querySelectorAll("button, input[type='submit']"));
+      const buyBtn = allBtns.find(b => {
         const t = ((b.textContent || b.value || "")).trim();
-        return t.includes("تأكيد الطلب") || t.includes("الشحن الفوري");
+        return t === "شراء" || t.includes("تأكيد الطلب") || t.includes("الشحن الفوري");
       });
 
-      if (buyBtn && buyBtn.dataset.rechargeActionReady !== "1") {
-        buyBtn.dataset.rechargeActionReady = "1";
+      if (buyBtn && buyBtn.dataset.shamsStyled !== "1") {
+        buyBtn.dataset.shamsStyled = "1";
         if (buyBtn.tagName === "INPUT") buyBtn.value = "شراء";
         else buyBtn.textContent = "شراء";
 
         buyBtn.style.setProperty("background", "#eab308", "important");
         buyBtn.style.setProperty("color", "#09090b", "important");
         buyBtn.style.setProperty("font-weight", "800", "important");
+        buyBtn.style.setProperty("border-radius", "999px", "important");
 
-        if (!document.getElementById("recharge-cancel-action-btn")) {
+        if (!document.getElementById("shams-cancel-action-btn")) {
           const cancelBtn = document.createElement("button");
           cancelBtn.type = "button";
-          cancelBtn.id = "recharge-cancel-action-btn";
+          cancelBtn.id = "shams-cancel-action-btn";
           cancelBtn.textContent = "إلغاء";
           cancelBtn.style.cssText = `
             display: block;
             width: 100%;
             margin-top: 10px;
-            padding: 11px 16px;
-            border-radius: 12px;
+            padding: 10px 16px;
+            border-radius: 999px;
             background: transparent;
             border: 1.5px solid #ef4444;
             color: #f87171;
@@ -1047,13 +1146,46 @@ document.addEventListener("click", function(e) {
             if (backEl) backEl.click();
             else history.back();
           });
-
           buyBtn.insertAdjacentElement("afterend", cancelBtn);
+        }
+
+        const notesParent = buyBtn.parentElement;
+        if (notesParent && !document.getElementById("shams-notes-box")) {
+          const notesBox = document.createElement("div");
+          notesBox.id = "shams-notes-box";
+          notesBox.style.cssText = `
+            margin-top: 16px;
+            padding-right: 12px;
+            border-right: 3px solid #e4e4e7;
+            font-size: 0.84rem;
+            line-height: 1.75;
+            color: #e4e4e7;
+            text-align: right;
+          `;
+
+          if (isSyriatel) {
+            notesBox.innerHTML = `
+              <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">الخدمة وحدات سيريتل لاحق الدفع</div>
+              <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
+              <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
+              <div style="font-weight:700;">أرقام سيريتل تبدأ بـ 094، 095، 096.</div>
+            `;
+          } else {
+            notesBox.innerHTML = `
+              <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">الخدمة وحدات MTN مسبق الدفع</div>
+              <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
+              <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
+              <div style="font-weight:700;">أرقام MTN تبدأ بـ 094، 095، 096.</div>
+            `;
+          }
+
+          const afterCancel = document.getElementById("shams-cancel-action-btn") || buyBtn;
+          afterCancel.insertAdjacentElement("afterend", notesBox);
         }
       }
     } catch (e) {}
   }
 
-  setInterval(syncRechargeUI, 700);
-  document.addEventListener("DOMContentLoaded", syncRechargeUI);
+  setInterval(buildOrEnhanceShamsCard, 650);
+  document.addEventListener("DOMContentLoaded", buildOrEnhanceShamsCard);
 })();
