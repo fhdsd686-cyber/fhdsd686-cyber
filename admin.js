@@ -1419,3 +1419,86 @@ document.addEventListener("click", function(e) {
     removeFromDom();
   });
 })();
+// ==========================================
+// حذف القسم المحذوف من جدول الإدارة ومن واجهة المتجر معاً
+// ==========================================
+
+(function syncDeletedCategoriesToStorefront() {
+  const DELETED_CATS_KEY = "hidden_admin_categories";
+
+  function getDeletedList() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(DELETED_CATS_KEY) || "[]");
+      return Array.isArray(arr) ? arr.map(s => String(s || "").trim()).filter(Boolean) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function addDeletedCategory(name) {
+    const clean = String(name || "").trim();
+    if (!clean) return;
+    const list = getDeletedList();
+    if (!list.includes(clean)) {
+      list.push(clean);
+      localStorage.setItem(DELETED_CATS_KEY, JSON.stringify(list));
+    }
+  }
+
+  function hideDeletedFromStorefront() {
+    try {
+      const deleted = getDeletedList();
+      if (!deleted.length) return;
+
+      const adminWrapper = document.getElementById("admin-wrapper");
+
+      // 1. إخفاء بطاقات الأقسام المطابقة في واجهة المتجر
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        const txt = (el.textContent || "").trim();
+        if (!deleted.includes(txt)) return;
+
+        // نتأكد أنه عنصر بطاقة قسم وليس حاوية المتجر الكاملة
+        if (el.children.length <= 5 && txt.length < 80) {
+          const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+
+      // 2. إزالتها أيضاً من جدول الأقسام الحالية إذا أعيد تحميله
+      const tableBody = document.getElementById("admin-categories-table");
+      if (tableBody) {
+        Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
+          const firstTd = tr.querySelector("td");
+          const name = firstTd ? (firstTd.textContent || "").trim() : "";
+          if (name && deleted.includes(name)) {
+            tr.remove();
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  // التقاط اسم القسم عند الضغط على زر "حذف" داخل جدول الإدارة
+  document.addEventListener("click", function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn) return;
+    const tableBody = document.getElementById("admin-categories-table");
+    if (!tableBody || !tableBody.contains(btn)) return;
+
+    if ((btn.textContent || "").trim().includes("حذف")) {
+      const row = btn.closest("tr");
+      const firstTd = row ? row.querySelector("td") : null;
+      const catName = firstTd ? (firstTd.textContent || "").trim() : "";
+      if (catName) {
+        addDeletedCategory(catName);
+        setTimeout(hideDeletedFromStorefront, 60);
+      }
+    }
+  }, true);
+
+  setInterval(hideDeletedFromStorefront, 500);
+  document.addEventListener("DOMContentLoaded", hideDeletedFromStorefront);
+})();
