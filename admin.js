@@ -1605,3 +1605,89 @@ document.addEventListener("click", function(e) {
   setInterval(populateAddCategorySelect, 500);
   document.addEventListener("DOMContentLoaded", populateAddCategorySelect);
 })();
+// ==========================================
+// تحديث باقات "رصيد MTN" بالقائمة الكاملة (10 إلى 7200)
+// ==========================================
+
+(function updateMtnRechargePackages() {
+  const MTN_PACKAGES = [
+    10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70, 85, 90, 100, 110, 150, 170,
+    190, 200, 230, 260, 280, 300, 320, 340, 360, 400, 420, 440, 460, 480,
+    500, 550, 600, 650, 700, 750, 1000, 1500, 2000, 2500, 3000, 3500, 3600,
+    4500, 4800, 5000, 5500, 6000, 7200
+  ];
+
+  // معامل التحويل المطابق لسعر باقة 10 (10 -> 10.93 ل.س و 0.067 $)
+  const SYP_PER_UNIT = 1.093;
+  const USD_PER_UNIT = 0.0067;
+
+  function formatPrices(pkgValue) {
+    const val = parseFloat(pkgValue) || 10;
+    const syp = (val * SYP_PER_UNIT).toFixed(2);
+    const usd = (val * USD_PER_UNIT).toFixed(3);
+    return { syp, usd };
+  }
+
+  function applyMtnPackages() {
+    try {
+      const bodyText = (document.body && document.body.innerText) || "";
+      if (!bodyText.includes("رصيد MTN")) return;
+
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const selects = Array.from(document.querySelectorAll("select")).filter(
+        s => s && (!adminWrapper || !adminWrapper.contains(s)) && s.offsetParent !== null
+      );
+
+      selects.forEach(sel => {
+        const currentVals = Array.from(sel.options).map(o => String(o.value || "").trim());
+        const targetVals = MTN_PACKAGES.map(String);
+
+        const isAlreadyUpdated =
+          currentVals.length === targetVals.length &&
+          currentVals.every((v, i) => v === targetVals[i]);
+
+        if (!isAlreadyUpdated) {
+          const prevVal = sel.value;
+          sel.innerHTML = MTN_PACKAGES.map(
+            (pkg, idx) =>
+              `<option value="${pkg}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${pkg}</option>`
+          ).join("");
+
+          if (prevVal && targetVals.includes(prevVal)) {
+            sel.value = prevVal;
+          }
+        }
+
+        if (sel.dataset.mtnBound !== "1") {
+          sel.dataset.mtnBound = "1";
+          sel.addEventListener("change", function() {
+            syncPriceDisplay(sel.value);
+          });
+        }
+
+        syncPriceDisplay(sel.value || 10);
+      });
+    } catch (e) {}
+  }
+
+  function syncPriceDisplay(selectedPkg) {
+    const { syp, usd } = formatPrices(selectedPkg);
+
+    // تحديث البطاقة الصفراء للسعر
+    document.querySelectorAll("div, span, p, b, strong").forEach(el => {
+      if (el.children.length > 0) return;
+      const t = (el.textContent || "").trim();
+      if (/^\d+(\.\d+)?\s*\$$/.test(t)) {
+        el.textContent = `${usd} $`;
+      } else if (/^\d+(\.\d+)?$/.test(t) && el.parentElement && (el.parentElement.textContent || "").includes("SYP")) {
+        el.textContent = `${syp}`;
+      } else if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && el.closest("div") && (el.closest("div").textContent || "").includes("السعر المطلوب")) {
+        el.textContent = `${syp} ل.س`;
+      }
+    });
+  }
+
+  applyMtnPackages();
+  setInterval(applyMtnPackages, 500);
+  document.addEventListener("DOMContentLoaded", applyMtnPackages);
+})();
