@@ -1451,3 +1451,47 @@ document.addEventListener("click", function(e) {
   setTimeout(restoreHeaderElements, 250);
   setInterval(restoreHeaderElements, 900);
 })();
+// ==========================================
+// تثبيت الشريط العلوي بدون رمش أو انزياح
+// ==========================================
+
+(function stabilizeTopHeaderOnce() {
+  function findTopHeader() {
+    const adminWrapper = document.getElementById("admin-wrapper");
+    const candidates = Array.from(document.querySelectorAll("header, nav, div")).filter(el => {
+      if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
+      if (el === document.body || el === document.documentElement) return false;
+      const txt = String(el.textContent || "");
+      const hasAdminOrBal = txt.includes("admin") && txt.includes("ل.س");
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      return hasAdminOrBal && rect && rect.top >= -15 && rect.top < 140 && rect.height >= 36 && rect.height <= 125;
+    });
+
+    candidates.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
+    return candidates[0] || null;
+  }
+
+  function applyOnce() {
+    try {
+      const topBar = findTopHeader();
+      if (!topBar) return;
+
+      topBar.style.setProperty("max-width", "100%", "important");
+      topBar.style.setProperty("box-sizing", "border-box", "important");
+
+      Array.from(topBar.querySelectorAll("*")).forEach(child => {
+        if (child.style && child.style.display === "none") {
+          child.style.removeProperty("display");
+        }
+        if (child.style) {
+          child.style.setProperty("max-width", "100%", "important");
+          child.style.setProperty("box-sizing", "border-box", "important");
+        }
+      });
+    } catch (e) {}
+  }
+
+  applyOnce();
+  document.addEventListener("DOMContentLoaded", applyOnce);
+  setTimeout(applyOnce, 500);
+})();
