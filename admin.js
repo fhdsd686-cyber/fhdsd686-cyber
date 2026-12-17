@@ -1421,3 +1421,68 @@ document.addEventListener("click", function(e) {
   setTimeout(deleteThemCompletely, 250);
   setInterval(deleteThemCompletely, 1200);
 })();
+// ==========================================
+// حذف نهائي لـ "خدمات السوشيال ميديا"
+// ==========================================
+
+(function removeSocialMediaCategoryNow() {
+  const TARGET_SOCIAL = "خدمات السوشيال ميديا";
+
+  function normSocial(s) {
+    return String(s || "")
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function deleteSocialMediaCompletely() {
+    try {
+      const targetNorm = normSocial(TARGET_SOCIAL);
+
+      // 1. إضافته إلى قائمة المحذوفات
+      const hidden = typeof getHiddenCategories === "function" ? getHiddenCategories() : [];
+      if (!hidden.some(h => normSocial(h) === targetNorm)) {
+        hidden.push(TARGET_SOCIAL);
+      }
+      if (typeof HIDDEN_CATS_KEY !== "undefined") {
+        localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(hidden));
+      }
+
+      // 2. إزالته من custom_categories
+      if (typeof getCustomCategories === "function" && typeof CUSTOM_CATS_KEY !== "undefined") {
+        const remaining = getCustomCategories().filter(c => normSocial(c && c.name) !== targetNorm);
+        localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(remaining));
+      }
+
+      // 3. إزالة/إخفاء بطاقته في واجهة المتجر
+      const adminWrapper = document.getElementById("admin-wrapper");
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+        if (el.id === "mohannad-custom-cat-view") return;
+
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (rect && (rect.top < 110 || rect.bottom > window.innerHeight - 85)) return;
+
+        const txt = String(el.textContent || "").trim();
+        if (!txt || txt.length > 75 || el.children.length > 5) return;
+
+        if (normSocial(txt) === targetNorm) {
+          const card = el.closest("[data-mohannad-user-category='1'], [data-admin-added='1'], [class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (card && card !== document.body && card !== document.documentElement && (!adminWrapper || !adminWrapper.contains(card))) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+
+      if (typeof window.loadAdminCategories === "function") {
+        window.loadAdminCategories();
+      }
+    } catch (e) {}
+  }
+
+  deleteSocialMediaCompletely();
+  document.addEventListener("DOMContentLoaded", deleteSocialMediaCompletely);
+  setTimeout(deleteSocialMediaCompletely, 250);
+  setInterval(deleteSocialMediaCompletely, 1200);
+})();
