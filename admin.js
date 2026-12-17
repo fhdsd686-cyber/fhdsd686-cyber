@@ -1294,3 +1294,162 @@ document.addEventListener("click", function(e) {
     buildOrEnhanceShamsCard();
   }, 800);
 })();
+// ==========================================
+// تفعيل ظهور القسم الجديد في "الأقسام الحالية" وواجهة المتجر فوراً
+// ==========================================
+
+(function enableNewCategoryAppearanceEverywhere() {
+  function getStoreCategoriesContainer() {
+    const adminWrapper = document.getElementById("admin-wrapper");
+    const candidates = Array.from(document.querySelectorAll("div, section, ul, .row, .grid")).filter(el => {
+      if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
+      if (el === document.body || el === document.documentElement) return false;
+      const txt = el.textContent || "";
+      const hasKnownCat =
+        txt.includes("قسم شحن التطبيقات") ||
+        txt.includes("قسم الاشتراكات") ||
+        txt.includes("خدمات السوشيال ميديا") ||
+        txt.includes("قسم شحن الألعاب");
+      const childCount = el.children ? el.children.length : 0;
+      return hasKnownCat && childCount >= 3 && childCount <= 25;
+    });
+
+    candidates.sort((a, b) => a.children.length - b.children.length);
+    return candidates[0] || null;
+  }
+
+  function renderCustomCategoriesOnStorefront() {
+    try {
+      const container = getStoreCategoriesContainer();
+      if (!container) return;
+
+      const hidden = typeof getHiddenCategories === "function" ? getHiddenCategories() : [];
+      const custom = typeof getCustomCategories === "function" ? getCustomCategories() : [];
+
+      custom.forEach(cat => {
+        const name = String((cat && cat.name) || "").trim();
+        if (!name || hidden.includes(name)) return;
+
+        const cardId = "custom-store-cat-" + encodeURIComponent(name);
+        if (document.getElementById(cardId)) return;
+
+        const sampleCard = Array.from(container.children).find(ch => ch.id !== cardId);
+        const card = document.createElement("div");
+        card.id = cardId;
+        card.setAttribute("data-admin-added", "1");
+
+        if (sampleCard && sampleCard.className) {
+          card.className = sampleCard.className;
+        } else {
+          card.style.cssText = `
+            display:flex; flex-direction:column; align-items:center; justify-content:center;
+            padding:10px; border-radius:14px; background:#0c1527; border:1px solid rgba(56,189,248,0.3);
+            color:#fff; text-align:center; cursor:pointer; gap:8px;
+          `;
+        }
+
+        const sampleImg = sampleCard ? sampleCard.querySelector("img") : null;
+        const imgSrc = sampleImg ? sampleImg.src : "";
+
+        card.innerHTML = `
+          ${imgSrc ? `<img src="${imgSrc}" alt="${name}" style="width:74px; height:74px; object-fit:cover; border-radius:16px;">` : ""}
+          <div style="font-size:0.85rem; font-weight:700; color:#fff; text-align:center;">${name}</div>
+        `;
+
+        card.addEventListener("click", function() {
+          const searchInp = document.querySelector("input[placeholder*='ابحث عن قسم']");
+          if (searchInp) {
+            searchInp.value = name;
+            searchInp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+
+        container.appendChild(card);
+      });
+    } catch (e) {}
+  }
+
+  function registerNewCategory(catName, catTypeValue, catTypeLabel) {
+    const cleanName = String(catName || "").trim();
+    if (!cleanName) return;
+
+    // إزالة الاسم من قائمة المحذوفات إذا أعيدت إضافته
+    const hidden = getHiddenCategories().filter(h => h !== cleanName);
+    localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(hidden));
+
+    const custom = getCustomCategories();
+    const idx = custom.findIndex(c => c && String(c.name || "").trim() === cleanName);
+    const entry = {
+      id: idx !== -1 && custom[idx].id ? custom[idx].id : "cat_" + Date.now(),
+      name: cleanName,
+      type: catTypeValue || "main",
+      typeLabel: catTypeLabel || "قسم رئيسي"
+    };
+
+    if (idx !== -1) custom[idx] = { ...custom[idx], ...entry };
+    else custom.push(entry);
+
+    localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
+
+    if (typeof window.loadAdminCategories === "function") window.loadAdminCategories();
+    if (typeof populateTargetCategoriesSelect === "function") populateTargetCategoriesSelect();
+    if (typeof syncAddCategoryTypeSelect === "function") syncAddCategoryTypeSelect(true);
+    renderCustomCategoriesOnStorefront();
+  }
+
+  function handleAddSectionAction(sourceEl) {
+    const scope =
+      (sourceEl && sourceEl.closest && sourceEl.closest("section, form, .card, .panel, #sec-add-category, #admin-wrapper")) ||
+      document.getElementById("admin-wrapper") ||
+      document.body;
+
+    const inputs = Array.from(scope.querySelectorAll("input")).filter(inp => {
+      if (!inp || inp.offsetParent === null) return false;
+      const t = (inp.type || "text").toLowerCase();
+      return t === "text" || t === "search" || t === "";
+    });
+
+    const nameInput = inputs.find(inp => {
+      const ph = (inp.placeholder || "").trim();
+      const lbl = ((inp.closest("div, label")?.textContent) || "").trim();
+      return ph.includes("قسم") || ph.includes("اسم") || lbl.includes("الاسم") || lbl.includes("اسم");
+    }) || inputs[0];
+
+    const typeSelect = Array.from(scope.querySelectorAll("select")).find(
+      sel => sel && sel.id !== "supplier-target-category"
+    );
+
+    const catName = nameInput ? nameInput.value.trim() : "";
+    if (!catName) return;
+
+    const typeVal = typeSelect ? typeSelect.value : "main";
+    const typeLbl =
+      typeSelect && typeSelect.options && typeSelect.options[typeSelect.selectedIndex]
+        ? (typeSelect.options[typeSelect.selectedIndex].textContent || "").trim()
+        : "قسم رئيسي";
+
+    setTimeout(() => {
+      registerNewCategory(catName, typeVal, typeLbl);
+    }, 80);
+  }
+
+  document.addEventListener("click", function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest("button, input[type='submit']") : null;
+    if (!btn) return;
+    const txt = ((btn.textContent || btn.value || "")).trim();
+    if (txt.includes("إضافة قسم") || txt === "إضافة" || txt.includes("حفظ القسم")) {
+      handleAddSectionAction(btn);
+    }
+  }, true);
+
+  document.addEventListener("submit", function(e) {
+    const adminWrapper = document.getElementById("admin-wrapper");
+    if (adminWrapper && adminWrapper.contains(e.target)) {
+      handleAddSectionAction(e.target);
+    }
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", renderCustomCategoriesOnStorefront);
+  setTimeout(renderCustomCategoriesOnStorefront, 400);
+  setInterval(renderCustomCategoriesOnStorefront, 1200);
+})();
