@@ -1486,3 +1486,51 @@ document.addEventListener("click", function(e) {
   setTimeout(deleteSocialMediaCompletely, 250);
   setInterval(deleteSocialMediaCompletely, 1200);
 })();
+// ==========================================
+// إخفاء وإزالة بطاقة "خدمات السوشيال ميديا" مباشرة من الواجهة
+// ==========================================
+
+(function forceHideSocialMediaCardNow() {
+  function hideSocialCard() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const allEls = Array.from(document.querySelectorAll("div, a, button, li, span, p"));
+
+      allEls.forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+        if (el.id === "mohannad-custom-cat-view") return;
+
+        const ownText = String(el.textContent || "").trim();
+        if (!ownText.includes("خدمات السوشيال ميديا") || ownText.length > 60) return;
+
+        // نتأكد أنه ليس حاوية الصفحة أو الشبكة الكاملة التي تضم عدة أقسام
+        const textOccurrences = ownText.split("خدمات السوشيال ميديا").length - 1;
+        if (textOccurrences !== 1) return;
+
+        // نصعد خطوة أو خطوتين لأقرب عنصر يمثل البطاقة نفسها (مع الصورة والنص)
+        let target = el;
+        for (let step = 0; step < 3 && target && target.parentElement; step++) {
+          const p = target.parentElement;
+          const pText = String(p.textContent || "").trim();
+          const pCount = (pText.split("خدمات السوشيال ميديا").length - 1);
+          if (p === document.body || p === document.documentElement || (adminWrapper && adminWrapper.contains(p))) break;
+          if (pCount === 1 && pText.length <= 70) {
+            target = p;
+          } else {
+            break;
+          }
+        }
+
+        target.style.setProperty("display", "none", "important");
+        target.style.setProperty("visibility", "hidden", "important");
+      });
+    } catch (e) {}
+  }
+
+  hideSocialCard();
+  document.addEventListener("DOMContentLoaded", hideSocialCard);
+  setTimeout(hideSocialCard, 200);
+  setTimeout(hideSocialCard, 800);
+  setInterval(hideSocialCard, 1200);
+})();
