@@ -1233,3 +1233,48 @@ document.addEventListener("click", function(e) {
     return origAlert(msg);
   };
 })();
+// ==========================================
+// تثبيت ظهور الشريط العلوي وبقاء الأقسام ظاهرة
+// ==========================================
+
+(function lockHeaderAndKeepCategoriesVisible() {
+  function ensureHeaderAndGrid() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+
+      // 1. إزالة أي display:none عرضي عن عناصر الشريط العلوي واسم المستخدم والصورة
+      const userNameEl = Array.from(document.querySelectorAll("div, span, a, p")).find(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
+        const txt = String(el.textContent || "").trim();
+        return txt.includes("Mohannad kard") && txt.length < 40;
+      });
+
+      if (userNameEl) {
+        let cur = userNameEl;
+        for (let i = 0; i < 4 && cur && cur !== document.body; i++) {
+          if (cur.style && cur.style.display === "none") {
+            cur.style.removeProperty("display");
+          }
+          cur = cur.parentElement;
+        }
+      }
+
+      // 2. إظهار الأقسام المحفوظة في custom_categories إذا كانت مخفية بالخطأ
+      if (typeof getCustomCategories === "function" && typeof renderMainCategoryCardOnHome === "function") {
+        const custom = getCustomCategories();
+        if (Array.isArray(custom) && custom.length) {
+          custom.forEach(cat => {
+            if (cat && cat.name && (typeof isSubOrChildRecord !== "function" || !isSubOrChildRecord(cat))) {
+              renderMainCategoryCardOnHome(cat);
+            }
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  ensureHeaderAndGrid();
+  document.addEventListener("DOMContentLoaded", ensureHeaderAndGrid);
+  setTimeout(ensureHeaderAndGrid, 300);
+  setTimeout(ensureHeaderAndGrid, 1200);
+})();
