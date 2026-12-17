@@ -1408,3 +1408,46 @@ document.addEventListener("click", function(e) {
   setTimeout(enforceStrictStorefrontCategories, 300);
   setInterval(enforceStrictStorefrontCategories, 1000);
 })();
+// ==========================================
+// إصلاح ظهور الشريط العلوي (اسم المستخدم، الصورة، الرصيد، زر admin)
+// ==========================================
+
+(function fixTopHeaderBarVisibility() {
+  function restoreHeaderElements() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const headerCandidates = Array.from(document.querySelectorAll("header, nav, div")).filter(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
+        if (el === document.body || el === document.documentElement) return false;
+        const txt = String(el.textContent || "");
+        const hasAdminOrBal = txt.includes("admin") && (txt.includes("ل.س") || txt.includes("Mohannad"));
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        return hasAdminOrBal && rect && rect.top >= -10 && rect.top < 140 && rect.height >= 36 && rect.height <= 120;
+      });
+
+      // نختار أصغر حاوية تجمع عناصر الشريط العلوي (وليس الصفحة كاملة)
+      headerCandidates.sort((a, b) => a.querySelectorAll("*").length - b.querySelectorAll("*").length);
+      const topBar = headerCandidates[0];
+      if (!topBar) return;
+
+      topBar.style.setProperty("display", "flex", "important");
+      topBar.style.setProperty("align-items", "center", "important");
+      topBar.style.setProperty("justify-content", "space-between", "important");
+      topBar.style.setProperty("width", "100%", "important");
+      topBar.style.setProperty("max-width", "100vw", "important");
+      topBar.style.setProperty("overflow", "visible", "important");
+      topBar.style.setProperty("box-sizing", "border-box", "important");
+
+      Array.from(topBar.querySelectorAll("*")).forEach(child => {
+        if (child.style && child.style.display === "none") {
+          child.style.removeProperty("display");
+        }
+      });
+    } catch (e) {}
+  }
+
+  restoreHeaderElements();
+  document.addEventListener("DOMContentLoaded", restoreHeaderElements);
+  setTimeout(restoreHeaderElements, 250);
+  setInterval(restoreHeaderElements, 900);
+})();
