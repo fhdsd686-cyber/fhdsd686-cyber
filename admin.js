@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل والمنظف - لوحة التحكم والمتجر
+// ملف admin.js الكامل والمنظف - الجزء 1/2
 // ==========================================
 
 const DEFAULT_CATEGORIES = [
@@ -15,7 +15,6 @@ const DEFAULT_CATEGORIES = [
 const HIDDEN_CATS_KEY = "hidden_admin_categories";
 const CUSTOM_CATS_KEY = "custom_categories";
 
-// دوال مساعدة موحدة للأقسام
 function getHiddenCategories() {
   try {
     const arr = JSON.parse(localStorage.getItem(HIDDEN_CATS_KEY) || "[]");
@@ -107,7 +106,6 @@ window.switchAdminSection = function(sectionId, evt) {
   }
 };
 
-// تعبئة قائمة اختيار القسم في تبويب جلب المنتجات من المورد
 function populateTargetCategoriesSelect() {
   const select = document.getElementById("supplier-target-category");
   if (!select) return;
@@ -120,7 +118,7 @@ function populateTargetCategoriesSelect() {
   }
 }
 
-// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بشكل آمن (بدون تعليق)
+// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بأمان بدون إزعاج القائمة المفتوحة
 function syncAddCategoryTypeSelect(force = false) {
   const adminBox = document.getElementById("admin-wrapper");
   if (!adminBox) return;
@@ -137,7 +135,6 @@ function syncAddCategoryTypeSelect(force = false) {
   ];
 
   selects.forEach(sel => {
-    // عدم لمس القائمة أبداً إذا كانت مركّزة أو مفتوحة بيد المستخدم
     if (document.activeElement === sel || sel.matches(":focus, :active")) return;
 
     const currentTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
@@ -166,7 +163,6 @@ function syncAddCategoryTypeSelect(force = false) {
   });
 }
 
-// عرض قائمة المنتجات داخل حاوية النتائج
 function renderSupplierProductsList(container, products) {
   container.innerHTML = products.map(prod => `
     <div style="background:#0c1527; padding:12px; border-radius:10px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
@@ -937,6 +933,9 @@ document.addEventListener("click", function(e) {
     return origAlert(msg);
   };
 })();
+// ==========================================
+// ملف admin.js الكامل والمنظف - الجزء 2/2
+// ==========================================
 
 // 12. منع الحساب المحظور من الشراء والإيداع
 (function enforceBannedAccountLock() {
@@ -1087,7 +1086,6 @@ document.addEventListener("click", function(e) {
       const cfg = RATES[netKey];
       const rawList = isSyriatel ? SYRIATEL_AMOUNTS : MTN_AMOUNTS;
 
-      // إخفاء أي حقل كمية إضافي
       document.querySelectorAll("input, label, div, span, p").forEach(el => {
         const t = (el.textContent || "").trim();
         const isQtyLbl = t.includes("الكمية المطلوبة");
@@ -1275,4 +1273,24 @@ document.addEventListener("click", function(e) {
               <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
               <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
               <div style="font-weight:700;">أرقام MTN تبدأ بـ 094، 095، 096.</div>
-      
+            `;
+          }
+
+          const afterCancel = document.getElementById("shams-cancel-action-btn") || buyBtn;
+          afterCancel.insertAdjacentElement("afterend", notesBox);
+        }
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    window.hideDeletedFromStorefront();
+    syncAddCategoryTypeSelect(true);
+    buildOrEnhanceShamsCard();
+  });
+
+  setInterval(() => {
+    window.hideDeletedFromStorefront();
+    buildOrEnhanceShamsCard();
+  }, 800);
+})();
