@@ -1,20 +1,61 @@
 // ==========================================
-// ملف admin.js الكامل والموحد - الجزء 1/2
+// ملف admin.js الجديد الكامل - الجزء 1/2
 // ==========================================
 
-const DEFAULT_CATEGORIES = [
-  { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
-  { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
-  { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
-  { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
-  { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
-  { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
-  { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
-];
-
+const FRESH_RESET_FLAG = "mohannad_fresh_reset_v1";
 const HIDDEN_CATS_KEY = "hidden_admin_categories";
 const CUSTOM_CATS_KEY = "custom_categories";
 const SUB_ITEMS_KEY = "mohannad_sub_category_items";
+
+// تصفير الأقسام القديمة والمنتجات القديمة مرة واحدة فقط لتبدأ من جديد
+(function resetOldCategoriesAndProductsOnce() {
+  try {
+    if (localStorage.getItem(FRESH_RESET_FLAG) === "1") return;
+
+    const oldDefaultNames = [
+      "قسم الاشتراكات",
+      "قسم خدمات الرصيد السوري",
+      "قسم الرصيد السوري",
+      "خدمات السوشيال ميديا",
+      "قسم الإعلانات الممولة",
+      "قسم الرقام",
+      "قسم شحن التطبيقات",
+      "قسم شحن الألعاب",
+      "رصيد MTN",
+      "رصيد Syriatel",
+      "رصيد ام تي ان MTN"
+    ];
+
+    localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(oldDefaultNames));
+    localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify([]));
+    localStorage.setItem(SUB_ITEMS_KEY, JSON.stringify([]));
+    localStorage.setItem("products", JSON.stringify([]));
+
+    if (typeof setDB === "function") {
+      try { setDB("products", []); } catch (e) {}
+      try { setDB("custom_categories", []); } catch (e) {}
+    }
+
+    // حذف أي مفاتيح قديمة خاصة بالمنتجات أو الأقسام المسبقة
+    const keysToClear = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      const lk = k.toLowerCase();
+      if (
+        k !== HIDDEN_CATS_KEY &&
+        k !== CUSTOM_CATS_KEY &&
+        k !== SUB_ITEMS_KEY &&
+        k !== FRESH_RESET_FLAG &&
+        (lk.includes("product") || lk.includes("categor"))
+      ) {
+        keysToClear.push(k);
+      }
+    }
+    keysToClear.forEach(k => localStorage.removeItem(k));
+
+    localStorage.setItem(FRESH_RESET_FLAG, "1");
+  } catch (e) {}
+})();
 
 function getHiddenCategories() {
   try {
@@ -43,61 +84,39 @@ function getSubItems() {
   }
 }
 
-function saveSubItem(item) {
-  const list = getSubItems();
-  const cleanName = String((item && item.name) || "").trim();
-  const cleanParent = String((item && item.parentName) || "").trim();
-  if (!cleanName) return;
-
-  const exists = list.some(
-    x => x && String(x.name || "").trim() === cleanName && String(x.parentName || "").trim() === cleanParent
-  );
-  if (!exists) {
-    list.push({
-      id: item.id || "sub_" + Date.now(),
-      name: cleanName,
-      parentName: cleanParent,
-      image: item.image || ""
-    });
-    localStorage.setItem(SUB_ITEMS_KEY, JSON.stringify(list));
-  }
+function normalizeText(str) {
+  return String(str || "")
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .trim()
+    .toLowerCase();
 }
 
 function isSubOrChildRecord(rec) {
   if (!rec) return false;
-  const typeVal = String(rec.type || "").trim();
-  const typeLbl = String(rec.typeLabel || "").trim();
-  const name = String(rec.name || "").trim().toLowerCase();
+  const typeVal = normalizeText(rec.type);
+  const typeLbl = normalizeText(rec.typeLabel);
+  const name = normalizeText(rec.name);
 
-  const isMainType =
+  const isMain =
     typeVal === "main" ||
     typeVal === "قسم رئيسي" ||
     typeLbl === "قسم رئيسي";
 
-  if (!isMainType) return true;
+  if (!isMain) return true;
 
-  if (
-    name.includes("رصيد mtn") ||
-    name.includes("رصيد ام تي ان") ||
-    name.includes("رصيد syriatel") ||
-    name.includes("رصيد سيريتل")
-  ) {
-    return true;
-  }
-
-  return false;
+  return (
+    name.includes("رصيد") ||
+    name.includes("وحدات") ||
+    name.includes("mtn") ||
+    name.includes("syriatel") ||
+    name.includes("سيريتل")
+  );
 }
 
 function getActiveCategories() {
   const hidden = getHiddenCategories();
   const custom = getCustomCategories();
   const map = new Map();
-
-  DEFAULT_CATEGORIES.forEach(c => {
-    if (!hidden.includes(c.name)) {
-      map.set(c.name, c);
-    }
-  });
 
   custom.forEach(c => {
     const name = String((c && c.name) || "").trim();
@@ -168,13 +187,16 @@ function populateTargetCategoriesSelect() {
 
   const cats = getActiveCategories();
   const prevVal = select.value;
-  select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+  select.innerHTML = cats.length
+    ? cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("")
+    : `<option value="">أضف قسماً أولاً</option>`;
+
   if (prevVal && Array.from(select.options).some(o => o.value === prevVal)) {
     select.value = prevVal;
   }
 }
 
-// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بأمان بدون إزعاج القائمة المفتوحة
+// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بأمان بدون تعليق
 function syncAddCategoryTypeSelect(force = false) {
   const adminBox = document.getElementById("admin-wrapper");
   if (!adminBox) return;
@@ -335,11 +357,11 @@ window.importSingleProductToStore = function(encodedProd) {
   try {
     const prod = JSON.parse(decodeURIComponent(encodedProd));
     const catSelect = document.getElementById("supplier-target-category");
-    const categoryId = (catSelect && catSelect.value) || "1";
+    const categoryId = (catSelect && catSelect.value) || "";
     const categoryName = (catSelect && catSelect.options[catSelect.selectedIndex] && catSelect.options[catSelect.selectedIndex].text) || "قسم عام";
     const priceVal = parseFloat(prod.price || prod.rate || prod.cost || 1);
 
-    const localProducts = typeof getDB === "function" ? (getDB("products", []) || []) : [];
+    const localProducts = typeof getDB === "function" ? (getDB("products", []) || []) : JSON.parse(localStorage.getItem("products") || "[]");
     const newProduct = {
       id: "prod_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
       name: prod.name || prod.title || "منتج",
@@ -363,9 +385,15 @@ window.importSingleProductToStore = function(encodedProd) {
 window.hideDeletedFromStorefront = function() {
   try {
     const deleted = getHiddenCategories();
-    if (!deleted.length) return;
-
     const adminWrapper = document.getElementById("admin-wrapper");
+
+    document.querySelectorAll("[data-mohannad-user-category='1'], [data-admin-added='1']").forEach(card => {
+      const txt = (card.textContent || "").trim();
+      if (deleted.includes(txt)) {
+        card.remove();
+      }
+    });
+
     document.querySelectorAll("div, a, button, li, article").forEach(el => {
       if (!el || (adminWrapper && adminWrapper.contains(el))) return;
       const txt = (el.textContent || "").trim();
@@ -411,6 +439,11 @@ window.loadAdminCategories = function() {
   if (!tableBody) return;
 
   const categories = getActiveCategories();
+  if (!categories.length) {
+    tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; padding:16px; color:#94a3b8;">تم حذف الأقسام القديمة. أضف قسماً جديداً من تبويب «إضافة قسم».</td></tr>`;
+    return;
+  }
+
   tableBody.innerHTML = categories.map(cat => `
     <tr>
       <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
@@ -422,7 +455,7 @@ window.loadAdminCategories = function() {
   `).join("");
 };
 
-// 6. البحث في التخزين المحلي عن المنتجات والمستخدمين وعرضهم
+// 6. إدارة المنتجات والمستخدمين
 function findStorageItems(keywords) {
   const results = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -483,20 +516,11 @@ window.loadAdminProductsTable = async function() {
   const tbody = document.getElementById("admin-products-table");
   if (!tbody) return;
 
-  let products = typeof getDB === "function" ? (getDB("products", []) || []) : [];
-  if (!Array.isArray(products) || !products.length) {
-    products = findStorageItems(["product", "prod", "item", "service", "catalog"]);
-  }
-
-  if (!products.length && typeof firebase !== "undefined" && firebase.firestore) {
-    try {
-      const snap = await firebase.firestore().collection("products").get();
-      snap.forEach(doc => products.push({ id: doc.id, ...doc.data() }));
-    } catch (e) {}
-  }
+  let products = typeof getDB === "function" ? (getDB("products", []) || []) : JSON.parse(localStorage.getItem("products") || "[]");
+  if (!Array.isArray(products)) products = [];
 
   if (!products.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لا توجد منتجات في التخزين حالياً. جرّب إضافة منتج أو جلبه من المورد ثم افتح هذا التبويب.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#94a3b8;">لا توجد منتجات حالياً. أضف منتجاً جديداً أو اجلبه من المورد.</td></tr>`;
     return;
   }
 
@@ -520,21 +544,11 @@ window.loadAdminProductsTable = async function() {
 window.deleteAdminProduct = async function(prodId, idx) {
   if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
 
-  let products = typeof getDB === "function" ? (getDB("products", []) || []) : [];
-  if (!Array.isArray(products) || !products.length) {
-    products = findStorageItems(["product", "prod", "item", "service", "catalog"]);
-  }
-
-  if (products.length) {
+  let products = typeof getDB === "function" ? (getDB("products", []) || []) : JSON.parse(localStorage.getItem("products") || "[]");
+  if (Array.isArray(products) && products.length) {
     products = products.filter((p, i) => !(String(p.id || "") === String(prodId) && prodId !== "") && i !== idx);
     if (typeof setDB === "function") setDB("products", products);
     localStorage.setItem("products", JSON.stringify(products));
-  }
-
-  if (typeof firebase !== "undefined" && firebase.firestore && prodId) {
-    try {
-      await firebase.firestore().collection("products").doc(String(prodId)).delete();
-    } catch (e) {}
   }
 
   window.loadAdminProductsTable();
@@ -545,14 +559,6 @@ window.loadAdminUsers = async function() {
   if (!usersList) return;
 
   const allCollected = collectAllStoredUsers();
-
-  if (typeof firebase !== "undefined" && firebase.firestore) {
-    try {
-      const snap = await firebase.firestore().collection("users").get();
-      snap.forEach(doc => allCollected.push({ id: doc.id, ...doc.data() }));
-    } catch (e) {}
-  }
-
   const map = new Map();
   allCollected.forEach(u => {
     const k = String(u.id || u.uid || u.email || u.username || u.name || u.fullname || "").trim().toLowerCase();
@@ -628,7 +634,6 @@ function updateUserInStorages(targetUser, mutatorFn) {
   }
 }
 
-// 7. نافذة عرض الحساب
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -659,10 +664,9 @@ window.openUserBalanceModal = function(userIndex) {
   modal.innerHTML = `
     <div style="width:100%; max-width:360px; background:#0b1329; border:1.5px solid rgba(56,189,248,0.35); border-radius:20px; padding:20px; color:#fff; text-align:right; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h4 style="margin:0; font-size:1.05rem; color:#38bdf8;"><i class="fa-solid fa-user-gear"></i> تفاصيل وتعديل رصيد الحساب</h4>
+        <h4 style="margin:0; font-size:1.05rem; color:#38bdf8;">تفاصيل وتعديل رصيد الحساب</h4>
         <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#ef4444; color:#fff; border:none; width:28px; height:28px; border-radius:50%; cursor:pointer; font-weight:bold;">✕</button>
       </div>
-
       <div style="background:#070e1a; padding:12px; border-radius:12px; font-size:0.84rem; line-height:1.8; margin-bottom:14px; border:1px solid rgba(255,255,255,0.08);">
         <div><strong>الاسم:</strong> ${displayName}</div>
         <div><strong>المعرف / البريد:</strong> ${displayEmail}</div>
@@ -673,26 +677,15 @@ window.openUserBalanceModal = function(userIndex) {
         <div><strong>الحالة:</strong> ${isBanned ? '<span style="color:#ef4444; font-weight:bold;">محظور</span>' : '<span style="color:#10b981; font-weight:bold;">نشط</span>'}</div>
         <div><strong>الرصيد الحالي:</strong> <span style="color:#10b981; font-weight:bold;">$${currentBal.toFixed(2)}</span></div>
       </div>
-
       <label style="display:block; font-size:0.82rem; font-weight:bold; margin-bottom:6px; color:#cbd5e1;">الرصيد الجديد بالدولار ($):</label>
       <input type="number" step="any" id="new-user-balance-input" value="${currentBal.toFixed(2)}" style="width:100%; background:#050b18; border:1.5px solid rgba(56,189,248,0.35); border-radius:12px; padding:10px 12px; color:#fff; font-size:0.95rem; outline:none; box-sizing:border-box; margin-bottom:12px;">
-
       <div style="display:flex; gap:8px; margin-bottom:8px;">
-        <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">
-          <i class="fa-solid fa-check"></i> حفظ الرصيد
-        </button>
-        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#1e293b; color:#e2e8f0; border:none; padding:11px 14px; border-radius:12px; font-weight:bold; cursor:pointer;">
-          إلغاء
-        </button>
+        <button type="button" onclick="saveUpdatedUserBalance(${userIndex})" style="flex:1; background:#10b981; color:#fff; border:none; padding:11px; border-radius:12px; font-weight:bold; cursor:pointer;">حفظ الرصيد</button>
+        <button type="button" onclick="document.getElementById('admin-user-balance-modal').remove()" style="background:#1e293b; color:#e2e8f0; border:none; padding:11px 14px; border-radius:12px; font-weight:bold; cursor:pointer;">إلغاء</button>
       </div>
-
       <div style="display:flex; gap:8px;">
-        <button type="button" onclick="toggleBanAdminUser(${userIndex})" style="flex:1; background:${isBanned ? "#0284c7" : "#d97706"}; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">
-          ${isBanned ? "فك الحظر" : "حظر الحساب"}
-        </button>
-        <button type="button" onclick="deleteAdminUserAccount(${userIndex})" style="flex:1; background:#dc2626; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">
-          حذف الحساب
-        </button>
+        <button type="button" onclick="toggleBanAdminUser(${userIndex})" style="flex:1; background:${isBanned ? "#0284c7" : "#d97706"}; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">${isBanned ? "فك الحظر" : "حظر الحساب"}</button>
+        <button type="button" onclick="deleteAdminUserAccount(${userIndex})" style="flex:1; background:#dc2626; color:#fff; border:none; padding:10px; border-radius:12px; font-weight:bold; cursor:pointer; font-size:0.85rem;">حذف الحساب</button>
       </div>
     </div>
   `;
@@ -716,16 +709,6 @@ window.toggleBanAdminUser = async function(userIndex) {
     arr[idx].status = nextBanned ? "banned" : "active";
   });
 
-  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
-    try {
-      await firebase.firestore().collection("users").doc(String(targetUser.id)).update({
-        banned: nextBanned,
-        isBanned: nextBanned,
-        status: nextBanned ? "banned" : "active"
-      });
-    } catch (e) {}
-  }
-
   const modalEl = document.getElementById("admin-user-balance-modal");
   if (modalEl) modalEl.remove();
 
@@ -743,12 +726,6 @@ window.deleteAdminUserAccount = async function(userIndex) {
   updateUserInStorages(targetUser, (arr, idx) => {
     arr.splice(idx, 1);
   });
-
-  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
-    try {
-      await firebase.firestore().collection("users").doc(String(targetUser.id)).delete();
-    } catch (e) {}
-  }
 
   const modalEl = document.getElementById("admin-user-balance-modal");
   if (modalEl) modalEl.remove();
@@ -779,15 +756,6 @@ window.saveUpdatedUserBalance = async function(userIndex) {
     arr[idx].balanceUSD = newBalance;
   });
 
-  if (typeof firebase !== "undefined" && firebase.firestore && targetUser.id) {
-    try {
-      await firebase.firestore().collection("users").doc(String(targetUser.id)).update({
-        balance: newBalance,
-        balanceUSD: newBalance
-      });
-    } catch (e) {}
-  }
-
   const modalEl = document.getElementById("admin-user-balance-modal");
   if (modalEl) modalEl.remove();
 
@@ -795,69 +763,8 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   window.loadAdminUsers();
 };
 
-// 8. منع تكرار أزرار "عرض الحساب"
-function syncViewAccountButtons() {
-  const usersList = document.getElementById("admin-users-list");
-  if (!usersList) return;
-
-  const cards = usersList.children;
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i];
-    if (!card) continue;
-
-    const existingBtns = card.querySelectorAll(".view-acc-btn");
-    if (existingBtns.length > 1) {
-      for (let b = 1; b < existingBtns.length; b++) {
-        existingBtns[b].remove();
-      }
-    }
-
-    if (existingBtns.length === 0) {
-      card.style.display = "flex";
-      card.style.justifyContent = "space-between";
-      card.style.alignItems = "center";
-      card.style.gap = "10px";
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "view-acc-btn";
-      btn.innerText = "عرض الحساب";
-      btn.style.cssText = "background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-size:0.8rem; font-weight:bold; cursor:pointer; flex-shrink:0;";
-      card.appendChild(btn);
-    }
-
-    const activeBtn = card.querySelector(".view-acc-btn");
-    if (activeBtn) {
-      activeBtn.onclick = function(e) {
-        e.stopPropagation();
-        window.openUserBalanceModal(i);
-      };
-    }
-  }
-}
-
-const usersObserverTarget = document.getElementById("admin-users-list");
-if (usersObserverTarget && typeof MutationObserver !== "undefined") {
-  const observer = new MutationObserver(() => syncViewAccountButtons());
-  observer.observe(usersObserverTarget, { childList: true, subtree: true });
-}
-
-// 9. مراقبة التخزين المحلي لتحديث قائمة المستخدمين عند الإضافة
 const _origLocalSetItem = localStorage.setItem.bind(localStorage);
-localStorage.setItem = function(k, v) {
-  _origLocalSetItem(k, v);
-  const usersSection = document.getElementById("sec-users");
-  if (usersSection && !usersSection.classList.contains("hidden") && String(k).toLowerCase().includes("user")) {
-    clearTimeout(window._usersAutoSyncTimer);
-    window._usersAutoSyncTimer = setTimeout(() => {
-      if (typeof window.loadAdminUsers === "function") {
-        window.loadAdminUsers();
-      }
-    }, 250);
-  }
-};
 
-// 10. تفعيل الأزرار والتبويبات عند النقر
 document.addEventListener("click", function(e) {
   const target = e.target;
   if (!target) return;
@@ -889,7 +796,7 @@ document.addEventListener("click", function(e) {
   }
 });
 
-// 11. ضمان وجود حساب الأدمن (Mohannad / 123456)
+// ضمان وجود حساب الأدمن (Mohannad / 123456)
 (function ensureAdminAccountAndOverride() {
   const ADMIN_USER = "Mohannad";
   const ADMIN_PASS = "123456";
@@ -932,45 +839,7 @@ document.addEventListener("click", function(e) {
     }
   }
 
-  function forceAdminCredsInStorage() {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key) continue;
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw);
-
-        const patchUserObj = (obj) => {
-          if (!obj || typeof obj !== "object") return false;
-          const uName = String(obj.username || obj.name || obj.fullname || obj.email || "").trim().toLowerCase();
-          if (ADMIN_NAMES.includes(uName) || obj.role === "admin" || obj.isAdmin === true) {
-            obj.password = ADMIN_PASS;
-            obj.pass = ADMIN_PASS;
-            obj.role = obj.role || "admin";
-            obj.isAdmin = true;
-            return true;
-          }
-          return false;
-        };
-
-        let changed = false;
-        if (Array.isArray(parsed)) {
-          parsed.forEach(item => { if (patchUserObj(item)) changed = true; });
-        } else if (parsed && typeof parsed === "object") {
-          if (patchUserObj(parsed)) changed = true;
-          if (Array.isArray(parsed.users)) {
-            parsed.users.forEach(item => { if (patchUserObj(item)) changed = true; });
-          }
-        }
-
-        if (changed) _origLocalSetItem(key, JSON.stringify(parsed));
-      } catch (e) {}
-    }
-  }
-
   seedAdminUser();
-  forceAdminCredsInStorage();
 
   const origAlert = window.alert.bind(window);
   window.alert = function(msg) {
@@ -984,7 +853,6 @@ document.addEventListener("click", function(e) {
       const enteredPass = (passInput && passInput.value ? passInput.value.trim() : "");
 
       if (ADMIN_NAMES.includes(enteredUser) && enteredPass === ADMIN_PASS) {
-        forceAdminCredsInStorage();
         if (typeof window.openAdminPanel === "function") window.openAdminPanel();
         return;
       }
@@ -993,10 +861,10 @@ document.addEventListener("click", function(e) {
   };
 })();
 // ==========================================
-// ملف admin.js الكامل والموحد - الجزء 2/2
+// ملف admin.js الجديد الكامل - الجزء 2/2
 // ==========================================
 
-// 12. منع الحساب المحظور من الشراء والإيداع
+// منع الحساب المحظور من الشراء والإيداع
 (function enforceBannedAccountLock() {
   function isCurrentUserBanned() {
     const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
@@ -1014,40 +882,11 @@ document.addEventListener("click", function(e) {
         return true;
       }
     }
-
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || "";
-      try {
-        const parsed = JSON.parse(localStorage.getItem(key));
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          if (parsed.currentUser && (parsed.currentUser.banned || parsed.currentUser.isBanned || parsed.currentUser.status === "banned")) {
-            return true;
-          }
-          if ((parsed.banned || parsed.isBanned || parsed.status === "banned") && (parsed.name || parsed.username || parsed.email)) {
-            if (currentName && String(parsed.name || parsed.username || parsed.email || "").trim().toLowerCase() === currentName) {
-              return true;
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
     return false;
   }
 
   function showBannedNotice() {
     alert("🚫 هذا الحساب محظور ولا يمكنه إتمام العمليات أو استخدام هذه الميزة. يرجى التواصل مع الإدارة.");
-  }
-
-  const origOpenDeposit = window.openDepositModal;
-  if (typeof origOpenDeposit === "function") {
-    window.openDepositModal = function(...args) {
-      if (isCurrentUserBanned()) {
-        showBannedNotice();
-        return;
-      }
-      return origOpenDeposit.apply(this, args);
-    };
   }
 
   document.addEventListener("click", function(e) {
@@ -1063,13 +902,7 @@ document.addEventListener("click", function(e) {
     const clickable = target.closest("button, a, .product-card, .btn-buy, .btn-shawy-auth");
     if (clickable) {
       const txt = (clickable.innerText || "").trim();
-      if (
-        txt.includes("شراء") ||
-        txt.includes("طلب") ||
-        txt.includes("إيداع") ||
-        txt.includes("شحن") ||
-        clickable.id === "btn-submit-dep"
-      ) {
+      if (txt.includes("شراء") || txt.includes("طلب") || txt.includes("إيداع") || txt.includes("شحن")) {
         e.preventDefault();
         e.stopPropagation();
         showBannedNotice();
@@ -1078,7 +911,7 @@ document.addEventListener("click", function(e) {
   }, true);
 })();
 
-// 13. تصميم شمس وقائمة باقات Syriatel (43 باقة) + MTN (50 باقة كاملة)
+// تصميم شمس وباقات Syriatel + MTN
 (function applyShamsRechargeDesign() {
   const SYRIATEL_AMOUNTS = [
     1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 23.07, 24.03, 25.96,
@@ -1110,25 +943,12 @@ document.addEventListener("click", function(e) {
     return isNaN(n) ? "0" : String(Math.trunc(n));
   }
 
-  function isExcludedNonBalance() {
-    const txt = ((document.body && document.body.innerText) || "").toLowerCase();
-    const blocked = [
-      "شحن الألعاب", "شحن التطبيقات", "الاشتراكات", "السوشيال ميديا",
-      "الإعلانات الممولة", "الارقام", "الأرقام", "pubg", "free fire",
-      "honkai", "jades", "vng", "tiktok", "instagram", "netflix", "spotify"
-    ];
-    return blocked.some(w => txt.includes(w));
-  }
-
   function buildOrEnhanceShamsCard() {
     try {
-      if (isExcludedNonBalance()) return;
-
       const bodyText = (document.body && document.body.innerText) || "";
       const lower = bodyText.toLowerCase();
       const isSyriatel = lower.includes("syriatel") || bodyText.includes("سيريتل");
       const isMtn = !isSyriatel && (bodyText.includes("رصيد MTN") || lower.includes("mtn"));
-
       if (!isSyriatel && !isMtn) return;
 
       const hasFormContext =
@@ -1136,34 +956,12 @@ document.addEventListener("click", function(e) {
         bodyText.includes("اختر الباقة") ||
         bodyText.includes("الكمية المطلوبة") ||
         bodyText.includes("تأكيد الطلب") ||
-        bodyText.includes("شراء") ||
-        bodyText.includes("أدخل الرقم بدون النداء");
-
+        bodyText.includes("شراء");
       if (!hasFormContext) return;
 
       const netKey = isSyriatel ? "syriatel" : "mtn";
       const cfg = RATES[netKey];
       const rawList = isSyriatel ? SYRIATEL_AMOUNTS : MTN_AMOUNTS;
-
-      document.querySelectorAll("input, label, div, span, p").forEach(el => {
-        const t = (el.textContent || "").trim();
-        const isQtyLbl = t.includes("الكمية المطلوبة");
-        const isQtyInp =
-          el.tagName === "INPUT" &&
-          (el.type === "number" ||
-            (el.id || "").toLowerCase().includes("qty") ||
-            (el.name || "").toLowerCase().includes("qty") ||
-            (el.placeholder || "").includes("كمية"));
-
-        if (isQtyLbl || isQtyInp) {
-          const wrap = el.closest(".form-group, .input-group, .field, .mb-3, .form-control-wrap") || el.parentElement;
-          if (wrap && !wrap.querySelector("select")) {
-            wrap.style.setProperty("display", "none", "important");
-          } else if (el.tagName === "INPUT") {
-            el.style.setProperty("display", "none", "important");
-          }
-        }
-      });
 
       const selects = Array.from(document.querySelectorAll("select")).filter(
         s => s.id !== "supplier-target-category" && !s.closest("#admin-wrapper")
@@ -1188,195 +986,49 @@ document.addEventListener("click", function(e) {
           const qty = parseFloat(sel.value) || 0;
           const usdStr = (qty * cfg.usdPerUnit).toFixed(cfg.usdDecimals);
           const sypStr = (qty * cfg.sypPerUnit).toFixed(cfg.sypDecimals);
-
           const usdBox = document.getElementById("shams-live-usd");
           const sypBox = document.getElementById("shams-live-syp");
           if (usdBox) usdBox.textContent = `$ ${usdStr}`;
           if (sypBox) sypBox.textContent = sypStr;
-
-          Array.from(document.querySelectorAll("*")).forEach(node => {
-            if (node.children.length === 0) {
-              const txt = (node.textContent || "").trim();
-              if (/^\d+(\.\d+)?\s*ل\.س$/.test(txt) && !txt.includes("4292.41")) {
-                node.textContent = `${sypStr} ل.س`;
-              }
-            }
-          });
         };
 
         sel.addEventListener("change", refreshTotals);
         refreshTotals();
       });
-
-      const anchorSelect = selects[0];
-      const cardContainer = anchorSelect ? anchorSelect.closest("form, section, .card, .box, .panel") || anchorSelect.parentElement : null;
-
-      if (cardContainer && !cardContainer.querySelector("#shams-header-badge")) {
-        const firstVal = parseFloat((anchorSelect && anchorSelect.value) || rawList[0] || 0) || 0;
-        const initUsd = (firstVal * cfg.usdPerUnit).toFixed(cfg.usdDecimals);
-        const initSyp = (firstVal * cfg.sypPerUnit).toFixed(cfg.sypDecimals);
-
-        const headerRow = document.createElement("div");
-        headerRow.id = "shams-header-badge";
-        headerRow.style.cssText = `
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          margin-bottom: 14px;
-          gap: 12px;
-        `;
-
-        const titleSide = document.createElement("div");
-        titleSide.style.cssText = `
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          font-size: 1.05rem;
-          font-weight: 800;
-          color: #ffffff;
-        `;
-        titleSide.innerHTML = isSyriatel
-          ? `<span>رصيد Syriatel</span><span style="color:#a1a1aa;">♥</span>`
-          : `<span>رصيد MTN</span><span style="color:#facc15;">♥</span>`;
-
-        const priceBadge = document.createElement("div");
-        priceBadge.style.cssText = `
-          background: #eab308;
-          color: #09090b;
-          border-radius: 14px;
-          padding: 8px 14px;
-          font-weight: 800;
-          text-align: center;
-          line-height: 1.3;
-          min-width: 84px;
-        `;
-        priceBadge.innerHTML = `
-          <div id="shams-live-usd" style="font-size:0.95rem;">$ ${initUsd}</div>
-          <div id="shams-live-syp" style="font-size:0.85rem;">${initSyp}</div>
-          <div style="font-size:0.72rem; font-weight:800;">SYP</div>
-        `;
-
-        headerRow.appendChild(titleSide);
-        headerRow.appendChild(priceBadge);
-        cardContainer.insertBefore(headerRow, cardContainer.firstChild);
-      }
-
-      const allBtns = Array.from(document.querySelectorAll("button, input[type='submit']"));
-      const buyBtn = allBtns.find(b => {
-        const t = ((b.textContent || b.value || "")).trim();
-        return t === "شراء" || t.includes("تأكيد الطلب") || t.includes("الشحن الفوري");
-      });
-
-      if (buyBtn && buyBtn.dataset.shamsStyled !== "1") {
-        buyBtn.dataset.shamsStyled = "1";
-        if (buyBtn.tagName === "INPUT") buyBtn.value = "شراء";
-        else buyBtn.textContent = "شراء";
-
-        buyBtn.style.setProperty("background", "#eab308", "important");
-        buyBtn.style.setProperty("color", "#09090b", "important");
-        buyBtn.style.setProperty("font-weight", "800", "important");
-        buyBtn.style.setProperty("border-radius", "999px", "important");
-
-        if (!document.getElementById("shams-cancel-action-btn")) {
-          const cancelBtn = document.createElement("button");
-          cancelBtn.type = "button";
-          cancelBtn.id = "shams-cancel-action-btn";
-          cancelBtn.textContent = "إلغاء";
-          cancelBtn.style.cssText = `
-            display: block;
-            width: 100%;
-            margin-top: 10px;
-            padding: 10px 16px;
-            border-radius: 999px;
-            background: transparent;
-            border: 1.5px solid #ef4444;
-            color: #f87171;
-            font-weight: 800;
-            font-size: 0.95rem;
-            cursor: pointer;
-          `;
-          cancelBtn.addEventListener("click", () => {
-            const backEl = Array.from(document.querySelectorAll("a, button")).find(el =>
-              (el.textContent || "").includes("رجوع للأقسام") || (el.textContent || "").includes("رجوع")
-            );
-            if (backEl) backEl.click();
-            else history.back();
-          });
-          buyBtn.insertAdjacentElement("afterend", cancelBtn);
-        }
-
-        const notesParent = buyBtn.parentElement;
-        if (notesParent && !document.getElementById("shams-notes-box")) {
-          const notesBox = document.createElement("div");
-          notesBox.id = "shams-notes-box";
-          notesBox.style.cssText = `
-            margin-top: 16px;
-            padding-right: 12px;
-            border-right: 3px solid #e4e4e7;
-            font-size: 0.84rem;
-            line-height: 1.75;
-            color: #e4e4e7;
-            text-align: right;
-          `;
-
-          if (isSyriatel) {
-            notesBox.innerHTML = `
-              <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">الخدمة وحدات سيريتل لاحق الدفع</div>
-              <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
-              <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
-              <div style="font-weight:700;">أرقام سيريتل تبدأ بـ 094، 095، 096.</div>
-            `;
-          } else {
-            notesBox.innerHTML = `
-              <div style="color:#60a5fa; font-weight:700; margin-bottom:4px;">الخدمة وحدات MTN مسبق الدفع</div>
-              <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
-              <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
-              <div style="font-weight:700;">أرقام MTN تبدأ بـ 094، 095، 096.</div>
-            `;
-          }
-
-          const afterCancel = document.getElementById("shams-cancel-action-btn") || buyBtn;
-          afterCancel.insertAdjacentElement("afterend", notesBox);
-        }
-      }
     } catch (e) {}
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    window.hideDeletedFromStorefront();
-    syncAddCategoryTypeSelect(true);
-    buildOrEnhanceShamsCard();
-  });
-
-  setInterval(() => {
-    window.hideDeletedFromStorefront();
-    buildOrEnhanceShamsCard();
-  }, 800);
+  document.addEventListener("DOMContentLoaded", buildOrEnhanceShamsCard);
+  setInterval(buildOrEnhanceShamsCard, 900);
 })();
 
-// 14. تأكيد إضافة القسم (موافقة / إلغاء) + إبقاء الفروع داخل قسمها + زر "رجوع للأقسام"
+// تأكيد إضافة القسم (موافقة / إلغاء) + إبقاء الفروع داخل قسمها + زر "رجوع للأقسام"
 (function manageCategoriesConfirmAndParenting() {
   function findStorefrontGrid() {
     const adminWrapper = document.getElementById("admin-wrapper");
     const candidates = Array.from(document.querySelectorAll("div, section, ul")).filter(el => {
       if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
       if (el === document.body || el === document.documentElement) return false;
-      const txt = el.textContent || "";
-      const hasKnown =
-        txt.includes("قسم الاشتراكات") ||
-        txt.includes("خدمات السوشيال ميديا") ||
-        txt.includes("قسم شحن التطبيقات") ||
-        txt.includes("قسم شحن الألعاب");
+      const searchBox = document.querySelector("input[placeholder*='ابحث عن قسم']");
+      const nearSearch = searchBox && el.contains(searchBox);
       const count = el.children ? el.children.length : 0;
-      return hasKnown && count >= 3 && count <= 30;
+      return !nearSearch && count >= 1 && count <= 30 && el.offsetParent !== null;
     });
 
-    candidates.sort((a, b) => a.children.length - b.children.length);
-    return candidates[0] || null;
+    // البحث عن الحاوية التي تحتوي بطاقات الأقسام
+    const gridMatch = Array.from(document.querySelectorAll("div, section, ul")).find(el => {
+      if (!el || (adminWrapper && adminWrapper.contains(el))) return false;
+      if (el === document.body || el === document.documentElement) return false;
+      const hasImgCard = Array.from(el.children || []).some(ch => ch && ch.querySelector && ch.querySelector("img"));
+      return hasImgCard;
+    });
+
+    return gridMatch || candidates[0] || null;
   }
 
   function cleanStraySubCardsFromHome() {
-    getSubItems().forEach(sub => {
+    const subs = getSubItems();
+    subs.forEach(sub => {
       if (!sub || !sub.name) return;
       const stray = document.getElementById("mohannad-cat-card-" + encodeURIComponent(String(sub.name).trim()));
       if (stray) stray.remove();
@@ -1417,13 +1069,13 @@ document.addEventListener("click", function(e) {
 
     const box = view.querySelector("#mohannad-custom-cat-products");
     const subList = getSubItems().filter(
-      s => s && String(s.parentName || "").trim() === String(catName).trim()
+      s => s && normalizeText(s.parentName) === normalizeText(catName)
     );
 
     if (box && subList.length > 0) {
       box.style.padding = "12px";
       box.innerHTML = subList.map(sub => `
-        <div class="mohannad-sub-item-card" data-sub-name="${sub.name}" style="background:#070e1a; padding:12px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.25); display:flex; align-items:center; gap:12px; text-align:right; cursor:pointer;">
+        <div style="background:#070e1a; padding:12px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.25); display:flex; align-items:center; gap:12px; text-align:right;">
           ${sub.image ? `<img src="${sub.image}" alt="${sub.name}" style="width:52px; height:52px; border-radius:10px; object-fit:cover;">` : ""}
           <div style="font-weight:800; color:#fff; font-size:0.95rem;">${sub.name}</div>
         </div>
@@ -1442,8 +1094,7 @@ document.addEventListener("click", function(e) {
   function renderMainCategoryCardOnHome(catRecord) {
     try {
       const name = String((catRecord && catRecord.name) || "").trim();
-      if (!name) return;
-      if (isSubOrChildRecord(catRecord)) return;
+      if (!name || isSubOrChildRecord(catRecord)) return;
 
       const hidden = getHiddenCategories();
       if (hidden.includes(name)) return;
@@ -1454,24 +1105,16 @@ document.addEventListener("click", function(e) {
       const cardId = "mohannad-cat-card-" + encodeURIComponent(name);
       if (document.getElementById(cardId)) return;
 
-      const templateCard = Array.from(grid.children).find(ch => ch && ch.id !== cardId);
       const card = document.createElement("div");
       card.id = cardId;
       card.setAttribute("data-mohannad-user-category", "1");
+      card.style.cssText = `
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        padding:10px; border-radius:14px; background:#0c1527; border:1px solid rgba(56,189,248,0.35);
+        color:#fff; text-align:center; cursor:pointer; gap:8px;
+      `;
 
-      if (templateCard && templateCard.className) {
-        card.className = templateCard.className;
-      } else {
-        card.style.cssText = `
-          display:flex; flex-direction:column; align-items:center; justify-content:center;
-          padding:10px; border-radius:14px; background:#0c1527; border:1px solid rgba(56,189,248,0.35);
-          color:#fff; text-align:center; cursor:pointer; gap:8px;
-        `;
-      }
-
-      const templateImg = templateCard ? templateCard.querySelector("img") : null;
-      const imgSrc = (catRecord.image && catRecord.image.trim()) || (templateImg ? templateImg.src : "");
-
+      const imgSrc = (catRecord.image && catRecord.image.trim()) || "";
       card.innerHTML = `
         ${imgSrc ? `<img src="${imgSrc}" alt="${name}" style="width:74px; height:74px; object-fit:cover; border-radius:16px;">` : ""}
         <div style="font-size:0.85rem; font-weight:700; color:#fff; text-align:center;">${name}</div>
@@ -1517,12 +1160,8 @@ document.addEventListener("click", function(e) {
           النوع: <strong style="color:#fbbf24;">${catData.typeLabel}</strong>
         </div>
         <div style="display:flex; gap:10px;">
-          <button type="button" id="btn-confirm-add-cat-yes" style="flex:1; background:#10b981; color:#fff; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem;">
-            موافقة
-          </button>
-          <button type="button" id="btn-confirm-add-cat-no" style="flex:1; background:#ef4444; color:#fff; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem;">
-            إلغاء
-          </button>
+          <button type="button" id="btn-confirm-add-cat-yes" style="flex:1; background:#10b981; color:#fff; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem;">موافقة</button>
+          <button type="button" id="btn-confirm-add-cat-no" style="flex:1; background:#ef4444; color:#fff; border:none; padding:10px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:0.95rem;">إلغاء</button>
         </div>
       </div>
     `;
@@ -1543,7 +1182,7 @@ document.addEventListener("click", function(e) {
     const cleanName = String(catData.name || "").trim();
     if (!cleanName) return;
 
-    const hidden = getHiddenCategories().filter(h => h !== cleanName);
+    const hidden = getHiddenCategories().filter(h => normalizeText(h) !== normalizeText(cleanName));
     localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(hidden));
 
     const record = {
@@ -1556,20 +1195,27 @@ document.addEventListener("click", function(e) {
 
     if (isSubOrChildRecord(record)) {
       const parentName =
-        record.typeLabel && record.typeLabel !== "قسم فرعي"
-          ? record.typeLabel
+        record.typeLabel && normalizeText(record.typeLabel) !== "قسم فرعي"
+          ? String(record.typeLabel).trim()
           : "قسم خدمات الرصيد السوري";
 
-      saveSubItem({
-        id: record.id,
-        name: cleanName,
-        parentName: parentName,
-        image: record.image
-      });
+      const subs = getSubItems();
+      const exists = subs.some(
+        s => s && normalizeText(s.name) === normalizeText(cleanName) && normalizeText(s.parentName) === normalizeText(parentName)
+      );
+      if (!exists) {
+        subs.push({
+          id: record.id,
+          name: cleanName,
+          parentName: parentName,
+          image: record.image
+        });
+        localStorage.setItem(SUB_ITEMS_KEY, JSON.stringify(subs));
+      }
       cleanStraySubCardsFromHome();
     } else {
       const custom = getCustomCategories();
-      const idx = custom.findIndex(c => c && String(c.name || "").trim() === cleanName);
+      const idx = custom.findIndex(c => c && normalizeText(c.name) === normalizeText(cleanName));
       if (idx !== -1) custom[idx] = { ...custom[idx], ...record };
       else custom.push(record);
       localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
@@ -1636,133 +1282,17 @@ document.addEventListener("click", function(e) {
   }, true);
 
   document.addEventListener("DOMContentLoaded", () => {
+    window.hideDeletedFromStorefront();
     syncAllMainCategoryCards();
   });
 
-  setTimeout(syncAllMainCategoryCards, 400);
-  setInterval(syncAllMainCategoryCards, 1500);
-})();
-// ==========================================
-// إصلاح فوري: إبقاء "رصيد MTN" وكل الفروع داخل قسمها ومنع ظهورها كقسم مستقل
-// ==========================================
+  setTimeout(() => {
+    window.hideDeletedFromStorefront();
+    syncAllMainCategoryCards();
+  }, 400);
 
-(function fixSubItemLeakingToStorefront() {
-  const SUB_KEY = "mohannad_sub_category_items";
-
-  function normalizeText(str) {
-    return String(str || "")
-      .replace(/[^\p{L}\p{N}\s]/gu, "")
-      .trim()
-      .toLowerCase();
-  }
-
-  function isChildOrBalanceService(name, typeVal, typeLbl) {
-    const n = normalizeText(name);
-    const tVal = normalizeText(typeVal);
-    const tLbl = normalizeText(typeLbl);
-
-    const isMain =
-      tVal === "main" ||
-      tVal === "قسم رئيسي" ||
-      tLbl === "قسم رئيسي";
-
-    if (!isMain) return true;
-
-    return (
-      n.includes("رصيد") ||
-      n.includes("وحدات") ||
-      n.includes("mtn") ||
-      n.includes("syriatel") ||
-      n.includes("سيريتل")
-    );
-  }
-
-  function purgeLeakedSubItems() {
-    try {
-      let subs = [];
-      try {
-        subs = JSON.parse(localStorage.getItem(SUB_KEY) || "[]");
-        if (!Array.isArray(subs)) subs = [];
-      } catch (e) {
-        subs = [];
-      }
-
-      let custom = [];
-      try {
-        custom = JSON.parse(localStorage.getItem(CUSTOM_CATS_KEY) || "[]");
-        if (!Array.isArray(custom)) custom = [];
-      } catch (e) {
-        custom = [];
-      }
-
-      const cleanMainCats = [];
-      custom.forEach(item => {
-        if (!item || !item.name) return;
-        if (isChildOrBalanceService(item.name, item.type, item.typeLabel)) {
-          const parentName =
-            item.typeLabel && normalizeText(item.typeLabel) !== "قسم فرعي"
-              ? String(item.typeLabel).trim()
-              : "قسم خدمات الرصيد السوري";
-
-          const exists = subs.some(
-            s => s && normalizeText(s.name) === normalizeText(item.name) &&
-                 normalizeText(s.parentName) === normalizeText(parentName)
-          );
-          if (!exists) {
-            subs.push({
-              id: item.id || "sub_" + Date.now(),
-              name: String(item.name).trim(),
-              parentName: parentName,
-              image: item.image || ""
-            });
-          }
-        } else {
-          cleanMainCats.push(item);
-        }
-      });
-
-      localStorage.setItem(SUB_KEY, JSON.stringify(subs));
-      localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(cleanMainCats));
-
-      const subNormalizedList = subs.map(s => normalizeText(s.name)).filter(Boolean);
-
-      // إخفاء أي بطاقة في واجهة المتجر تطابق فرعاً أو خدمة رصيد
-      const adminWrapper = document.getElementById("admin-wrapper");
-      document.querySelectorAll("div, a, button, li, article").forEach(el => {
-        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
-        if (el === document.body || el === document.documentElement) return;
-
-        const rawTxt = (el.textContent || "").trim();
-        const normTxt = normalizeText(rawTxt);
-        if (!normTxt || rawTxt.length > 80 || el.children.length > 5) return;
-
-        const isCoreSection = [
-          "قسم الاشتراكات",
-          "خدمات السوشيال ميديا",
-          "قسم الإعلانات الممولة",
-          "قسم الرقام",
-          "قسم شحن التطبيقات",
-          "قسم شحن الألعاب",
-          "قسم خدمات الرصيد السوري",
-          "قسم الرصيد السوري"
-        ].some(core => normalizeText(core) === normTxt);
-
-        const isLeakedSub =
-          subNormalizedList.includes(normTxt) ||
-          (!isCoreSection && (normTxt.includes("رصيد mtn") || normTxt.includes("رصيد syriatel") || normTxt.includes("رصيد سيريتل")));
-
-        if (isLeakedSub) {
-          const card = el.closest("[data-mohannad-user-category='1'], [data-admin-added='1'], [class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
-          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
-            card.style.setProperty("display", "none", "important");
-          }
-        }
-      });
-    } catch (e) {}
-  }
-
-  purgeLeakedSubItems();
-  document.addEventListener("DOMContentLoaded", purgeLeakedSubItems);
-  setTimeout(purgeLeakedSubItems, 300);
-  setInterval(purgeLeakedSubItems, 900);
+  setInterval(() => {
+    window.hideDeletedFromStorefront();
+    syncAllMainCategoryCards();
+  }, 1500);
 })();
