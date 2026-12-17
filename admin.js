@@ -1642,3 +1642,127 @@ document.addEventListener("click", function(e) {
   setTimeout(syncAllMainCategoryCards, 400);
   setInterval(syncAllMainCategoryCards, 1500);
 })();
+// ==========================================
+// إصلاح فوري: إبقاء "رصيد MTN" وكل الفروع داخل قسمها ومنع ظهورها كقسم مستقل
+// ==========================================
+
+(function fixSubItemLeakingToStorefront() {
+  const SUB_KEY = "mohannad_sub_category_items";
+
+  function normalizeText(str) {
+    return String(str || "")
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isChildOrBalanceService(name, typeVal, typeLbl) {
+    const n = normalizeText(name);
+    const tVal = normalizeText(typeVal);
+    const tLbl = normalizeText(typeLbl);
+
+    const isMain =
+      tVal === "main" ||
+      tVal === "قسم رئيسي" ||
+      tLbl === "قسم رئيسي";
+
+    if (!isMain) return true;
+
+    return (
+      n.includes("رصيد") ||
+      n.includes("وحدات") ||
+      n.includes("mtn") ||
+      n.includes("syriatel") ||
+      n.includes("سيريتل")
+    );
+  }
+
+  function purgeLeakedSubItems() {
+    try {
+      let subs = [];
+      try {
+        subs = JSON.parse(localStorage.getItem(SUB_KEY) || "[]");
+        if (!Array.isArray(subs)) subs = [];
+      } catch (e) {
+        subs = [];
+      }
+
+      let custom = [];
+      try {
+        custom = JSON.parse(localStorage.getItem(CUSTOM_CATS_KEY) || "[]");
+        if (!Array.isArray(custom)) custom = [];
+      } catch (e) {
+        custom = [];
+      }
+
+      const cleanMainCats = [];
+      custom.forEach(item => {
+        if (!item || !item.name) return;
+        if (isChildOrBalanceService(item.name, item.type, item.typeLabel)) {
+          const parentName =
+            item.typeLabel && normalizeText(item.typeLabel) !== "قسم فرعي"
+              ? String(item.typeLabel).trim()
+              : "قسم خدمات الرصيد السوري";
+
+          const exists = subs.some(
+            s => s && normalizeText(s.name) === normalizeText(item.name) &&
+                 normalizeText(s.parentName) === normalizeText(parentName)
+          );
+          if (!exists) {
+            subs.push({
+              id: item.id || "sub_" + Date.now(),
+              name: String(item.name).trim(),
+              parentName: parentName,
+              image: item.image || ""
+            });
+          }
+        } else {
+          cleanMainCats.push(item);
+        }
+      });
+
+      localStorage.setItem(SUB_KEY, JSON.stringify(subs));
+      localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(cleanMainCats));
+
+      const subNormalizedList = subs.map(s => normalizeText(s.name)).filter(Boolean);
+
+      // إخفاء أي بطاقة في واجهة المتجر تطابق فرعاً أو خدمة رصيد
+      const adminWrapper = document.getElementById("admin-wrapper");
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+
+        const rawTxt = (el.textContent || "").trim();
+        const normTxt = normalizeText(rawTxt);
+        if (!normTxt || rawTxt.length > 80 || el.children.length > 5) return;
+
+        const isCoreSection = [
+          "قسم الاشتراكات",
+          "خدمات السوشيال ميديا",
+          "قسم الإعلانات الممولة",
+          "قسم الرقام",
+          "قسم شحن التطبيقات",
+          "قسم شحن الألعاب",
+          "قسم خدمات الرصيد السوري",
+          "قسم الرصيد السوري"
+        ].some(core => normalizeText(core) === normTxt);
+
+        const isLeakedSub =
+          subNormalizedList.includes(normTxt) ||
+          (!isCoreSection && (normTxt.includes("رصيد mtn") || normTxt.includes("رصيد syriatel") || normTxt.includes("رصيد سيريتل")));
+
+        if (isLeakedSub) {
+          const card = el.closest("[data-mohannad-user-category='1'], [data-admin-added='1'], [class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  purgeLeakedSubItems();
+  document.addEventListener("DOMContentLoaded", purgeLeakedSubItems);
+  setTimeout(purgeLeakedSubItems, 300);
+  setInterval(purgeLeakedSubItems, 900);
+})();
