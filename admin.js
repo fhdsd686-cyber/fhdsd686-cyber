@@ -1534,3 +1534,49 @@ document.addEventListener("click", function(e) {
   setTimeout(hideSocialCard, 800);
   setInterval(hideSocialCard, 1200);
 })();
+// ==========================================
+// إزالة قسرية لبطاقة "خدمات السوشيال ميديا" من واجهة المتجر
+// ==========================================
+
+(function nukeSocialMediaTile() {
+  function killSocialTile() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const candidates = Array.from(document.querySelectorAll("div, a, button, li, article, section, span, p"));
+
+      for (const el of candidates) {
+        if (!el || el === document.body || el === document.documentElement) continue;
+        if (adminWrapper && adminWrapper.contains(el)) continue;
+        if (el.id === "mohannad-custom-cat-view") continue;
+
+        const txt = String(el.textContent || "").trim();
+        if (txt !== "خدمات السوشيال ميديا") continue;
+
+        // نصعد لأقرب حاوية بطاقة تضم الصورة والنص معاً دون أن تكون شبكة كاملة
+        let tile = el;
+        while (tile && tile.parentElement && tile.parentElement !== document.body) {
+          const parent = tile.parentElement;
+          if (adminWrapper && adminWrapper.contains(parent)) break;
+          const pText = String(parent.textContent || "").trim();
+          // إذا أصبح الأب يحتوي على نصوص أقسام أخرى أو عناصر كثيرة نتوقف
+          if (pText.length > 45 || parent.children.length > 4) break;
+          tile = parent;
+        }
+
+        tile.style.setProperty("display", "none", "important");
+        tile.style.setProperty("visibility", "hidden", "important");
+        tile.style.setProperty("opacity", "0", "important");
+        tile.style.setProperty("pointer-events", "none", "important");
+        tile.style.setProperty("width", "0", "important");
+        tile.style.setProperty("height", "0", "important");
+        tile.style.setProperty("overflow", "hidden", "important");
+      }
+    } catch (e) {}
+  }
+
+  killSocialTile();
+  document.addEventListener("DOMContentLoaded", killSocialTile);
+  setTimeout(killSocialTile, 150);
+  setTimeout(killSocialTile, 600);
+  setInterval(killSocialTile, 1000);
+})();
