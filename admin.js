@@ -1361,3 +1361,50 @@ document.addEventListener("click", function(e) {
   setTimeout(cleanHomeAndSyncTable, 300);
   setInterval(cleanHomeAndSyncTable, 1000);
 })();
+// ==========================================
+// عرض الأقسام المضافة في لوحة الإدارة فقط في واجهة المتجر الرئيسية
+// ==========================================
+
+(function showOnlyAdminAddedCategoriesOnHome() {
+  function enforceStrictStorefrontCategories() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const custom = typeof getCustomCategories === "function" ? getCustomCategories() : [];
+      const allowedNorms = custom
+        .map(c => (typeof normalizeText === "function" ? normalizeText(c && c.name) : String((c && c.name) || "").trim().toLowerCase()))
+        .filter(Boolean);
+
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+        if (el.id === "mohannad-custom-cat-view") return;
+
+        // نتأكد أنه عنصر بطاقة قسم يحتوي صورة أو نصاً قصيراً ولا يحتوي حاوية الأقسام كاملة
+        const card = el.closest("[data-mohannad-user-category='1'], [data-admin-added='1'], [class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+        if (!card || card === document.body || card === document.documentElement) return;
+        if (adminWrapper && adminWrapper.contains(card)) return;
+        if (card.querySelector && card.querySelector("input[placeholder*='ابحث عن قسم']")) return;
+
+        const hasImg = Boolean(card.querySelector && card.querySelector("img"));
+        const rawText = String(card.textContent || "").trim();
+        if (!hasImg || !rawText || rawText.length > 70) return;
+
+        // إذا كان عنصراً يضم عدة بطاقات معاً فلا نخفيه كبطاقة واحدة
+        const childImgs = card.querySelectorAll ? card.querySelectorAll("img").length : 0;
+        if (childImgs > 1) return;
+
+        const normText = typeof normalizeText === "function" ? normalizeText(rawText) : rawText.toLowerCase();
+        if (!allowedNorms.includes(normText)) {
+          card.style.setProperty("display", "none", "important");
+        } else {
+          card.style.removeProperty("display");
+        }
+      });
+    } catch (e) {}
+  }
+
+  enforceStrictStorefrontCategories();
+  document.addEventListener("DOMContentLoaded", enforceStrictStorefrontCategories);
+  setTimeout(enforceStrictStorefrontCategories, 300);
+  setInterval(enforceStrictStorefrontCategories, 1000);
+})();
