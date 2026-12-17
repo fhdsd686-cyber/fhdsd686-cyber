@@ -1296,3 +1296,68 @@ document.addEventListener("click", function(e) {
     syncAllMainCategoryCards();
   }, 1500);
 })();
+// ==========================================
+// مزامنة الأقسام المعروضة في المتجر مع جدول "الأقسام الحالية"
+// ==========================================
+
+(function syncHomeCategoriesWithAdminTable() {
+  const OLD_STOREFRONT_CATS = [
+    "قسم شحن جميع الألعاب",
+    "قسم شحن عملات لمنصات البثوث",
+    "قسم الاشتراكات",
+    "قسم خدمات الرصيد السوري",
+    "قسم الرصيد السوري",
+    "خدمات السوشيال ميديا",
+    "قسم الإعلانات الممولة",
+    "قسم الرقام",
+    "قسم شحن التطبيقات",
+    "قسم شحن الألعاب"
+  ];
+
+  function getNormalizedHidden() {
+    const h = typeof getHiddenCategories === "function" ? getHiddenCategories() : [];
+    const merged = Array.from(new Set([...h, ...OLD_STOREFRONT_CATS]));
+    return merged.map(x => normalizeText(x)).filter(Boolean);
+  }
+
+  function cleanHomeAndSyncTable() {
+    try {
+      const hiddenNorm = getNormalizedHidden();
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const customList = typeof getCustomCategories === "function" ? getCustomCategories() : [];
+      const customNorms = customList.map(c => normalizeText(c && c.name)).filter(Boolean);
+
+      // إخفاء أي بطاقة قسم في واجهة المتجر إذا كانت ضمن القديمة/المحذوفة ولم تضف حديثاً
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+
+        const txt = (el.textContent || "").trim();
+        const norm = normalizeText(txt);
+        if (!norm || txt.length > 75 || el.children.length > 5) return;
+
+        const isOldOrHidden = hiddenNorm.includes(norm) && !customNorms.includes(norm);
+        if (isOldOrHidden) {
+          const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+
+      // تحديث جدول الأقسام الحالية إذا كان يحتوي على أقسام مضافة
+      const tableBody = document.getElementById("admin-categories-table");
+      if (tableBody && customList.length > 0 && typeof window.loadAdminCategories === "function") {
+        const currentRowsText = tableBody.textContent || "";
+        if (currentRowsText.includes("تم حذف الأقسام القديمة")) {
+          window.loadAdminCategories();
+        }
+      }
+    } catch (e) {}
+  }
+
+  cleanHomeAndSyncTable();
+  document.addEventListener("DOMContentLoaded", cleanHomeAndSyncTable);
+  setTimeout(cleanHomeAndSyncTable, 300);
+  setInterval(cleanHomeAndSyncTable, 1000);
+})();
