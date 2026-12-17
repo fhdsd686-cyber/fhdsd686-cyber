@@ -1453,3 +1453,81 @@ document.addEventListener("click", function(e) {
   setTimeout(renderCustomCategoriesOnStorefront, 400);
   setInterval(renderCustomCategoriesOnStorefront, 1200);
 })();
+// ==========================================
+// منع ظهور الرصيد والباقات كأقسام مستقلة في واجهة المتجر الرئيسية
+// ==========================================
+
+(function preventBalanceItemsAsStoreCategories() {
+  const FORBIDDEN_CATEGORY_KEYWORDS = [
+    "رصيد",
+    "وحدات",
+    "syriatel",
+    "سيريتل",
+    "mtn"
+  ];
+
+  function isForbiddenBalanceLabel(text) {
+    const t = String(text || "").trim().toLowerCase();
+    if (!t) return false;
+    return FORBIDDEN_CATEGORY_KEYWORDS.some(k => t.includes(k));
+  }
+
+  function cleanMistakenBalanceCards() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+
+      // 1. إزالة أي بطاقة مضافة بالخطأ تحمل اسم رصيد أو سيريتل أو MTN
+      document.querySelectorAll("[data-admin-added='1'], [id^='custom-store-cat-']").forEach(el => {
+        if (isForbiddenBalanceLabel(el.textContent)) {
+          el.remove();
+        }
+      });
+
+      // 2. إخفاء أي عنصر بطاقة في شبكة الأقسام الرئيسية يحمل نصاً يخص الرصيد/الباقات
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+
+        const txt = (el.textContent || "").trim();
+        if (!txt || txt.length > 70 || el.children.length > 5) return;
+
+        // نتأكد أنه ليس أحد الأقسام الأساسية الستة
+        const isCoreSix = [
+          "قسم الاشتراكات",
+          "خدمات السوشيال ميديا",
+          "قسم الإعلانات الممولة",
+          "قسم الرقام",
+          "قسم شحن التطبيقات",
+          "قسم شحن الألعاب"
+        ].includes(txt);
+
+        if (!isCoreSix && isForbiddenBalanceLabel(txt)) {
+          const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  // منع أي كود لاحق من إضافة بطاقة قسم تحتوي على كلمات الرصيد أو الباقات
+  const origAppendChild = Node.prototype.appendChild;
+  Node.prototype.appendChild = function(child) {
+    try {
+      if (child && child.nodeType === 1) {
+        const adminWrapper = document.getElementById("admin-wrapper");
+        const insideAdmin = adminWrapper && adminWrapper.contains(this);
+        const txt = (child.textContent || "").trim();
+        if (!insideAdmin && isForbiddenBalanceLabel(txt) && txt.length < 70) {
+          return child;
+        }
+      }
+    } catch (e) {}
+    return origAppendChild.call(this, child);
+  };
+
+  cleanMistakenBalanceCards();
+  document.addEventListener("DOMContentLoaded", cleanMistakenBalanceCards);
+  setInterval(cleanMistakenBalanceCards, 800);
+})();
