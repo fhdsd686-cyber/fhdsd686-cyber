@@ -1,5 +1,5 @@
 // ==========================================
-// ملف admin.js الكامل والمنظف - الجزء 1/2
+// ملف admin.js الكامل والموحد - الجزء 1/2
 // ==========================================
 
 const DEFAULT_CATEGORIES = [
@@ -14,6 +14,7 @@ const DEFAULT_CATEGORIES = [
 
 const HIDDEN_CATS_KEY = "hidden_admin_categories";
 const CUSTOM_CATS_KEY = "custom_categories";
+const SUB_ITEMS_KEY = "mohannad_sub_category_items";
 
 function getHiddenCategories() {
   try {
@@ -33,6 +34,60 @@ function getCustomCategories() {
   }
 }
 
+function getSubItems() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SUB_ITEMS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveSubItem(item) {
+  const list = getSubItems();
+  const cleanName = String((item && item.name) || "").trim();
+  const cleanParent = String((item && item.parentName) || "").trim();
+  if (!cleanName) return;
+
+  const exists = list.some(
+    x => x && String(x.name || "").trim() === cleanName && String(x.parentName || "").trim() === cleanParent
+  );
+  if (!exists) {
+    list.push({
+      id: item.id || "sub_" + Date.now(),
+      name: cleanName,
+      parentName: cleanParent,
+      image: item.image || ""
+    });
+    localStorage.setItem(SUB_ITEMS_KEY, JSON.stringify(list));
+  }
+}
+
+function isSubOrChildRecord(rec) {
+  if (!rec) return false;
+  const typeVal = String(rec.type || "").trim();
+  const typeLbl = String(rec.typeLabel || "").trim();
+  const name = String(rec.name || "").trim().toLowerCase();
+
+  const isMainType =
+    typeVal === "main" ||
+    typeVal === "قسم رئيسي" ||
+    typeLbl === "قسم رئيسي";
+
+  if (!isMainType) return true;
+
+  if (
+    name.includes("رصيد mtn") ||
+    name.includes("رصيد ام تي ان") ||
+    name.includes("رصيد syriatel") ||
+    name.includes("رصيد سيريتل")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 function getActiveCategories() {
   const hidden = getHiddenCategories();
   const custom = getCustomCategories();
@@ -46,7 +101,7 @@ function getActiveCategories() {
 
   custom.forEach(c => {
     const name = String((c && c.name) || "").trim();
-    if (name && !hidden.includes(name)) {
+    if (name && !hidden.includes(name) && !isSubOrChildRecord(c)) {
       map.set(name, {
         id: c.id || "cat_" + Date.now(),
         name: name,
@@ -119,7 +174,7 @@ function populateTargetCategoriesSelect() {
   }
 }
 
-// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بأمان بدون تعليق
+// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بأمان بدون إزعاج القائمة المفتوحة
 function syncAddCategoryTypeSelect(force = false) {
   const adminBox = document.getElementById("admin-wrapper");
   if (!adminBox) return;
@@ -938,7 +993,7 @@ document.addEventListener("click", function(e) {
   };
 })();
 // ==========================================
-// ملف admin.js الكامل والمنظف - الجزء 2/2
+// ملف admin.js الكامل والموحد - الجزء 2/2
 // ==========================================
 
 // 12. منع الحساب المحظور من الشراء والإيداع
@@ -1299,10 +1354,8 @@ document.addEventListener("click", function(e) {
   }, 800);
 })();
 
-// ==========================================
-// 14. تأكيد إضافة القسم (موافقة / إلغاء) + زر "رجوع للأقسام" داخل كل قسم جديد
-// ==========================================
-(function addCategoryConfirmAndBackButton() {
+// 14. تأكيد إضافة القسم (موافقة / إلغاء) + إبقاء الفروع داخل قسمها + زر "رجوع للأقسام"
+(function manageCategoriesConfirmAndParenting() {
   function findStorefrontGrid() {
     const adminWrapper = document.getElementById("admin-wrapper");
     const candidates = Array.from(document.querySelectorAll("div, section, ul")).filter(el => {
@@ -1322,7 +1375,14 @@ document.addEventListener("click", function(e) {
     return candidates[0] || null;
   }
 
-  // فتح صفحة القسم الجديد مع زر "→ رجوع للأقسام"
+  function cleanStraySubCardsFromHome() {
+    getSubItems().forEach(sub => {
+      if (!sub || !sub.name) return;
+      const stray = document.getElementById("mohannad-cat-card-" + encodeURIComponent(String(sub.name).trim()));
+      if (stray) stray.remove();
+    });
+  }
+
   window.openCustomCategoryView = function(catName) {
     const grid = findStorefrontGrid();
     if (!grid) return;
@@ -1348,32 +1408,27 @@ document.addEventListener("click", function(e) {
           <span>رجوع للأقسام</span>
         </button>
       </div>
-      <div id="mohannad-custom-cat-products" style="color:#cbd5e1; text-align:center; padding:24px 14px; background:#0c1527; border:1px solid rgba(56,189,248,0.2); border-radius:14px;">
-        لا توجد منتجات مضافة داخل هذا القسم حالياً.
+      <div id="mohannad-custom-cat-products" style="color:#cbd5e1; text-align:center; padding:20px 12px; background:#0c1527; border:1px solid rgba(56,189,248,0.2); border-radius:14px;">
+        لا توجد فروع أو منتجات مضافة داخل هذا القسم حالياً.
       </div>
     `;
 
     grid.parentElement.insertBefore(view, grid);
 
-    // عرض المنتجات المرتبطة بهذا القسم إن وُجدت
-    try {
-      const products = typeof getDB === "function" ? (getDB("products", []) || []) : JSON.parse(localStorage.getItem("products") || "[]");
-      const matched = Array.isArray(products)
-        ? products.filter(p => p && String(p.categoryName || "").trim() === String(catName).trim())
-        : [];
-      const box = view.querySelector("#mohannad-custom-cat-products");
-      if (box && matched.length > 0) {
-        box.style.padding = "12px";
-        box.innerHTML = matched.map(p => `
-          <div style="background:#070e1a; padding:12px; border-radius:10px; margin-bottom:8px; border:1px solid rgba(56,189,248,0.2); display:flex; justify-content:space-between; align-items:center;">
-            <div style="text-align:right;">
-              <div style="color:#fff; font-weight:bold;">${p.name || "منتج"}</div>
-              <div style="color:#38bdf8; font-size:0.8rem;">$${parseFloat(p.priceUSD || p.price || 0).toFixed(2)}</div>
-            </div>
-          </div>
-        `).join("");
-      }
-    } catch (e) {}
+    const box = view.querySelector("#mohannad-custom-cat-products");
+    const subList = getSubItems().filter(
+      s => s && String(s.parentName || "").trim() === String(catName).trim()
+    );
+
+    if (box && subList.length > 0) {
+      box.style.padding = "12px";
+      box.innerHTML = subList.map(sub => `
+        <div class="mohannad-sub-item-card" data-sub-name="${sub.name}" style="background:#070e1a; padding:12px; border-radius:12px; margin-bottom:10px; border:1px solid rgba(56,189,248,0.25); display:flex; align-items:center; gap:12px; text-align:right; cursor:pointer;">
+          ${sub.image ? `<img src="${sub.image}" alt="${sub.name}" style="width:52px; height:52px; border-radius:10px; object-fit:cover;">` : ""}
+          <div style="font-weight:800; color:#fff; font-size:0.95rem;">${sub.name}</div>
+        </div>
+      `).join("");
+    }
 
     const backBtn = view.querySelector("#mohannad-back-to-cats-btn");
     if (backBtn) {
@@ -1384,10 +1439,11 @@ document.addEventListener("click", function(e) {
     }
   };
 
-  function renderCustomCategoryCardOnHome(catRecord) {
+  function renderMainCategoryCardOnHome(catRecord) {
     try {
       const name = String((catRecord && catRecord.name) || "").trim();
       if (!name) return;
+      if (isSubOrChildRecord(catRecord)) return;
 
       const hidden = getHiddenCategories();
       if (hidden.includes(name)) return;
@@ -1431,8 +1487,13 @@ document.addEventListener("click", function(e) {
     } catch (e) {}
   }
 
-  function syncAllCustomCategoryCards() {
-    getCustomCategories().forEach(c => renderCustomCategoryCardOnHome(c));
+  function syncAllMainCategoryCards() {
+    cleanStraySubCardsFromHome();
+    getCustomCategories().forEach(c => {
+      if (!isSubOrChildRecord(c)) {
+        renderMainCategoryCardOnHome(c);
+      }
+    });
   }
 
   function showConfirmAddCategoryModal(catData, onConfirm) {
@@ -1485,36 +1546,47 @@ document.addEventListener("click", function(e) {
     const hidden = getHiddenCategories().filter(h => h !== cleanName);
     localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(hidden));
 
-    const custom = getCustomCategories();
-    const idx = custom.findIndex(c => c && String(c.name || "").trim() === cleanName);
     const record = {
-      id: idx !== -1 && custom[idx].id ? custom[idx].id : "cat_" + Date.now(),
+      id: "cat_" + Date.now(),
       name: cleanName,
       type: catData.type || "main",
       typeLabel: catData.typeLabel || "قسم رئيسي",
       image: catData.image || ""
     };
 
-    if (idx !== -1) custom[idx] = { ...custom[idx], ...record };
-    else custom.push(record);
+    if (isSubOrChildRecord(record)) {
+      const parentName =
+        record.typeLabel && record.typeLabel !== "قسم فرعي"
+          ? record.typeLabel
+          : "قسم خدمات الرصيد السوري";
 
-    localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
+      saveSubItem({
+        id: record.id,
+        name: cleanName,
+        parentName: parentName,
+        image: record.image
+      });
+      cleanStraySubCardsFromHome();
+    } else {
+      const custom = getCustomCategories();
+      const idx = custom.findIndex(c => c && String(c.name || "").trim() === cleanName);
+      if (idx !== -1) custom[idx] = { ...custom[idx], ...record };
+      else custom.push(record);
+      localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
+      renderMainCategoryCardOnHome(record);
+    }
 
     if (typeof window.loadAdminCategories === "function") window.loadAdminCategories();
     if (typeof populateTargetCategoriesSelect === "function") populateTargetCategoriesSelect();
     if (typeof syncAddCategoryTypeSelect === "function") syncAddCategoryTypeSelect(true);
-    renderCustomCategoryCardOnHome(record);
   }
 
-  // اعتراض الضغط على زر "إضافة قسم" الأزرق داخل لوحة الإدارة
   document.addEventListener("click", function(e) {
     const adminWrapper = document.getElementById("admin-wrapper");
     if (!adminWrapper || !adminWrapper.contains(e.target)) return;
 
     const btn = e.target.closest ? e.target.closest("button, input[type='submit']") : null;
     if (!btn) return;
-
-    // تجاهل أزرار التنقل العلوية داخل الشريط
     if (btn.classList && btn.classList.contains("admin-nav-item")) return;
 
     const btnText = String(btn.textContent || btn.value || "").trim();
@@ -1558,15 +1630,15 @@ document.addEventListener("click", function(e) {
         saveNewCategoryFinal({ name: catName, type: typeVal, typeLabel: typeLbl, image: catImage });
         if (nameInput) nameInput.value = "";
         if (imageInput) imageInput.value = "";
-        alert(`✅ تم إضافة القسم "${catName}" بنجاح.`);
+        alert(`✅ تم إضافة "${catName}" بنجاح.`);
       }
     );
   }, true);
 
   document.addEventListener("DOMContentLoaded", () => {
-    syncAllCustomCategoryCards();
+    syncAllMainCategoryCards();
   });
 
-  setTimeout(syncAllCustomCategoryCards, 400);
-  setInterval(syncAllCustomCategoryCards, 1500);
+  setTimeout(syncAllMainCategoryCards, 400);
+  setInterval(syncAllMainCategoryCards, 1500);
 })();
