@@ -1,6 +1,63 @@
 // ==========================================
-// ملف admin.js الكامل - لوحة التحكم وجلب المنتجات المباشر
+// ملف admin.js الكامل والمنظف - لوحة التحكم والمتجر
 // ==========================================
+
+const DEFAULT_CATEGORIES = [
+  { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
+  { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
+  { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
+  { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
+  { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
+  { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
+  { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
+];
+
+const HIDDEN_CATS_KEY = "hidden_admin_categories";
+const CUSTOM_CATS_KEY = "custom_categories";
+
+// دوال مساعدة موحدة للأقسام
+function getHiddenCategories() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HIDDEN_CATS_KEY) || "[]");
+    return Array.isArray(arr) ? arr.map(s => String(s || "").trim()).filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function getCustomCategories() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(CUSTOM_CATS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function getActiveCategories() {
+  const hidden = getHiddenCategories();
+  const custom = getCustomCategories();
+  const map = new Map();
+
+  DEFAULT_CATEGORIES.forEach(c => {
+    if (!hidden.includes(c.name)) {
+      map.set(c.name, c);
+    }
+  });
+
+  custom.forEach(c => {
+    const name = String((c && c.name) || "").trim();
+    if (name && !hidden.includes(name)) {
+      map.set(name, {
+        id: c.id || "cat_" + Date.now(),
+        name: name,
+        type: c.typeLabel || c.type || "قسم رئيسي"
+      });
+    }
+  });
+
+  return Array.from(map.values());
+}
 
 // 1. فتح وإغلاق لوحة التحكم
 window.openAdminPanel = function() {
@@ -8,6 +65,7 @@ window.openAdminPanel = function() {
   if (adminWrapper) {
     adminWrapper.classList.remove("hidden");
   }
+  syncAddCategoryTypeSelect(true);
 };
 
 window.closeAdminPanel = function() {
@@ -44,28 +102,69 @@ window.switchAdminSection = function(sectionId, evt) {
     window.loadAdminUsers();
   } else if (sectionId === "import-supplier") {
     populateTargetCategoriesSelect();
+  } else {
+    syncAddCategoryTypeSelect(true);
   }
 };
 
 // تعبئة قائمة اختيار القسم في تبويب جلب المنتجات من المورد
 function populateTargetCategoriesSelect() {
   const select = document.getElementById("supplier-target-category");
-  if (!select || select.options.length > 0) return;
+  if (!select) return;
 
-  const cats = [
-    { id: "1", name: "قسم الاشتراكات" },
-    { id: "2", name: "قسم خدمات الرصيد السوري" },
-    { id: "3", name: "خدمات السوشيال ميديا" },
-    { id: "4", name: "قسم الإعلانات الممولة" },
-    { id: "5", name: "قسم الرقام" },
-    { id: "6", name: "قسم شحن التطبيقات" },
-    { id: "7", name: "قسم شحن الألعاب" }
-  ];
-
+  const cats = getActiveCategories();
+  const prevVal = select.value;
   select.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+  if (prevVal && Array.from(select.options).some(o => o.value === prevVal)) {
+    select.value = prevVal;
+  }
 }
 
-setInterval(populateTargetCategoriesSelect, 500);
+// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم" بشكل آمن (بدون تعليق)
+function syncAddCategoryTypeSelect(force = false) {
+  const adminBox = document.getElementById("admin-wrapper");
+  if (!adminBox) return;
+
+  const selects = Array.from(adminBox.querySelectorAll("select")).filter(
+    s => s && s.id !== "supplier-target-category"
+  );
+
+  const activeCats = getActiveCategories();
+  const expectedItems = [
+    { value: "main", text: "قسم رئيسي" },
+    { value: "sub", text: "قسم فرعي" },
+    ...activeCats.map(c => ({ value: c.name, text: c.name }))
+  ];
+
+  selects.forEach(sel => {
+    // عدم لمس القائمة أبداً إذا كانت مركّزة أو مفتوحة بيد المستخدم
+    if (document.activeElement === sel || sel.matches(":focus, :active")) return;
+
+    const currentTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
+    const expectedTexts = expectedItems.map(i => i.text);
+    const isSame =
+      currentTexts.length === expectedTexts.length &&
+      currentTexts.every((t, idx) => t === expectedTexts[idx]);
+
+    if (!force && isSame) return;
+    if (isSame && sel.options.length > 0) return;
+
+    const prevVal = sel.value;
+    sel.innerHTML = expectedItems
+      .map(item => `<option value="${item.value}" style="background:#0c1527;color:#ffffff;">${item.text}</option>`)
+      .join("");
+
+    if (prevVal) {
+      const found = Array.from(sel.options).find(
+        o => o.value === prevVal || (o.textContent || "").trim() === prevVal
+      );
+      if (found) sel.value = found.value;
+    }
+
+    sel.style.setProperty("color", "#ffffff", "important");
+    sel.style.setProperty("background-color", "#0c1527", "important");
+  });
+}
 
 // عرض قائمة المنتجات داخل حاوية النتائج
 function renderSupplierProductsList(container, products) {
@@ -82,7 +181,7 @@ function renderSupplierProductsList(container, products) {
   `).join("");
 }
 
-// 3. البحث وجلب الخدمات من المورد (محاولة الـ Worker ثم المسار المباشر)
+// 3. البحث وجلب الخدمات من المورد
 window.searchSupplierCatalog = async function() {
   populateTargetCategoriesSelect();
   const container = document.getElementById("supplier-results-container");
@@ -115,7 +214,6 @@ window.searchSupplierCatalog = async function() {
   let data = null;
   let fetchedSuccessfully = false;
 
-  // أولاً: محاولة عبر Worker
   try {
     const response = await fetch(workerProxy, { method: "GET" });
     const rawText = await response.text();
@@ -126,7 +224,6 @@ window.searchSupplierCatalog = async function() {
     }
   } catch (e) {}
 
-  // ثانياً: محاولة مباشرة إذا لم ينجح الـ Worker
   if (!fetchedSuccessfully) {
     try {
       const directUrl = apiToken
@@ -155,9 +252,7 @@ window.searchSupplierCatalog = async function() {
     ? data
     : (data.products || data.data?.products || data.data || data.services || []);
 
-  if (!Array.isArray(products)) {
-    products = [];
-  }
+  if (!Array.isArray(products)) products = [];
 
   if (keyword) {
     products = products.filter(p => (p.name || p.title || "").toLowerCase().includes(keyword));
@@ -212,27 +307,61 @@ window.importSingleProductToStore = function(encodedProd) {
   }
 };
 
-// 5. تحميل وعرض الأقسام الحالية في جدول الإدارة
+// 5. تحميل وعرض الأقسام الحالية + حذف متزامن مع المتجر
+window.hideDeletedFromStorefront = function() {
+  try {
+    const deleted = getHiddenCategories();
+    if (!deleted.length) return;
+
+    const adminWrapper = document.getElementById("admin-wrapper");
+    document.querySelectorAll("div, a, button, li, article").forEach(el => {
+      if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+      const txt = (el.textContent || "").trim();
+      if (!deleted.includes(txt)) return;
+
+      if (el.children.length <= 5 && txt.length < 80) {
+        const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+        if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
+          card.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+  } catch (e) {}
+};
+
+window.deleteAdminCategoryRow = function(catName) {
+  const cleanName = String(catName || "").trim();
+  if (!cleanName) return;
+  if (!confirm(`هل أنت متأكد من حذف "${cleanName}"؟`)) return;
+
+  const hidden = getHiddenCategories();
+  if (!hidden.includes(cleanName)) {
+    hidden.push(cleanName);
+    localStorage.setItem(HIDDEN_CATS_KEY, JSON.stringify(hidden));
+  }
+
+  const custom = getCustomCategories().filter(c => c && String(c.name || "").trim() !== cleanName);
+  localStorage.setItem(CUSTOM_CATS_KEY, JSON.stringify(custom));
+
+  window.loadAdminCategories();
+  window.hideDeletedFromStorefront();
+  populateTargetCategoriesSelect();
+  syncAddCategoryTypeSelect(true);
+
+  alert(`🗑️ تم حذف "${cleanName}".`);
+};
+
 window.loadAdminCategories = function() {
   const tableBody = document.getElementById("admin-categories-table");
   if (!tableBody) return;
 
-  const defaultCategories = [
-    { id: "1", name: "قسم الاشتراكات", type: "قسم رئيسي" },
-    { id: "2", name: "قسم خدمات الرصيد السوري", type: "قسم رئيسي" },
-    { id: "3", name: "خدمات السوشيال ميديا", type: "قسم رئيسي" },
-    { id: "4", name: "قسم الإعلانات الممولة", type: "قسم رئيسي" },
-    { id: "5", name: "قسم الرقام", type: "قسم رئيسي" },
-    { id: "6", name: "قسم شحن التطبيقات", type: "قسم رئيسي" },
-    { id: "7", name: "قسم شحن الألعاب", type: "قسم رئيسي" }
-  ];
-
-  tableBody.innerHTML = defaultCategories.map(cat => `
+  const categories = getActiveCategories();
+  tableBody.innerHTML = categories.map(cat => `
     <tr>
       <td style="padding: 10px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.name}</td>
       <td style="padding: 10px; color: #38bdf8; border-bottom: 1px solid rgba(255,255,255,0.1);">${cat.type}</td>
       <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-        <button onclick="alert('قسم أساسي')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
+        <button type="button" onclick="window.deleteAdminCategoryRow('${cat.name.replace(/'/g, "\\'")}')" style="background: #ef4444; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer;">حذف</button>
       </td>
     </tr>
   `).join("");
@@ -444,7 +573,7 @@ function updateUserInStorages(targetUser, mutatorFn) {
   }
 }
 
-// 7. نافذة عرض الحساب (الرصيد، كلمة السر، تاريخ الإنشاء، الحظر، الحذف)
+// 7. نافذة عرض الحساب
 window.openUserBalanceModal = function(userIndex) {
   const users = window._loadedAdminUsers || [];
   const u = users[userIndex];
@@ -546,9 +675,7 @@ window.toggleBanAdminUser = async function(userIndex) {
   if (modalEl) modalEl.remove();
 
   alert(nextBanned ? "🚫 تم حظر الحساب." : "✅ تم فك الحظر عن الحساب.");
-  if (typeof window.loadAdminUsers === "function") {
-    window.loadAdminUsers();
-  }
+  window.loadAdminUsers();
 };
 
 window.deleteAdminUserAccount = async function(userIndex) {
@@ -572,9 +699,7 @@ window.deleteAdminUserAccount = async function(userIndex) {
   if (modalEl) modalEl.remove();
 
   alert("🗑️ تم حذف الحساب.");
-  if (typeof window.loadAdminUsers === "function") {
-    window.loadAdminUsers();
-  }
+  window.loadAdminUsers();
 };
 
 window.saveUpdatedUserBalance = async function(userIndex) {
@@ -612,12 +737,10 @@ window.saveUpdatedUserBalance = async function(userIndex) {
   if (modalEl) modalEl.remove();
 
   alert(`✅ تم تحديث رصيد الحساب إلى $${newBalance.toFixed(2)}`);
-  if (typeof window.loadAdminUsers === "function") {
-    window.loadAdminUsers();
-  }
+  window.loadAdminUsers();
 };
 
-// 8. منع تكرار أزرار "عرض الحساب" وربطها بنافذة تعديل الرصيد
+// 8. منع تكرار أزرار "عرض الحساب"
 function syncViewAccountButtons() {
   const usersList = document.getElementById("admin-users-list");
   if (!usersList) return;
@@ -664,20 +787,18 @@ if (usersObserverTarget && typeof MutationObserver !== "undefined") {
   observer.observe(usersObserverTarget, { childList: true, subtree: true });
 }
 
-setInterval(syncViewAccountButtons, 500);
-
-// 9. مراقبة إنشاء أي حساب جديد في localStorage وتحديث قائمة المستخدمين فوراً
+// 9. مراقبة التخزين المحلي لتحديث قائمة المستخدمين عند الإضافة
 const _origLocalSetItem = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(k, v) {
   _origLocalSetItem(k, v);
   const usersSection = document.getElementById("sec-users");
-  if (usersSection && !usersSection.classList.contains("hidden")) {
+  if (usersSection && !usersSection.classList.contains("hidden") && String(k).toLowerCase().includes("user")) {
     clearTimeout(window._usersAutoSyncTimer);
     window._usersAutoSyncTimer = setTimeout(() => {
       if (typeof window.loadAdminUsers === "function") {
         window.loadAdminUsers();
       }
-    }, 200);
+    }, 250);
   }
 };
 
@@ -700,6 +821,10 @@ document.addEventListener("click", function(e) {
     setTimeout(() => window.loadAdminCategories(), 50);
   }
 
+  if (text.includes("إضافة قسم")) {
+    setTimeout(() => syncAddCategoryTypeSelect(true), 60);
+  }
+
   if (text.includes("المنتجات") && !text.includes("جلب") && !text.includes("إضافة")) {
     setTimeout(() => window.loadAdminProductsTable(), 50);
   }
@@ -709,17 +834,14 @@ document.addEventListener("click", function(e) {
   }
 });
 
-// 11. ضمان وجود حساب الأدمن وتوحيد كلمة المرور (Mohannad / 123456)
+// 11. ضمان وجود حساب الأدمن (Mohannad / 123456)
 (function ensureAdminAccountAndOverride() {
   const ADMIN_USER = "Mohannad";
   const ADMIN_PASS = "123456";
   const ADMIN_NAMES = ["mohannad", "admin", "mohannad kard"];
 
   function seedAdminUser() {
-    let users = [];
-    if (typeof getDB === "function") {
-      users = getDB("users", []) || [];
-    }
+    let users = typeof getDB === "function" ? (getDB("users", []) || []) : [];
     if (!Array.isArray(users) || !users.length) {
       try {
         const raw = localStorage.getItem("users") || localStorage.getItem("db_users");
@@ -779,31 +901,21 @@ document.addEventListener("click", function(e) {
 
         let changed = false;
         if (Array.isArray(parsed)) {
-          parsed.forEach(item => {
-            if (patchUserObj(item)) changed = true;
-          });
+          parsed.forEach(item => { if (patchUserObj(item)) changed = true; });
         } else if (parsed && typeof parsed === "object") {
           if (patchUserObj(parsed)) changed = true;
           if (Array.isArray(parsed.users)) {
-            parsed.users.forEach(item => {
-              if (patchUserObj(item)) changed = true;
-            });
+            parsed.users.forEach(item => { if (patchUserObj(item)) changed = true; });
           }
         }
 
-        if (changed) {
-          _origLocalSetItem(key, JSON.stringify(parsed));
-        }
+        if (changed) _origLocalSetItem(key, JSON.stringify(parsed));
       } catch (e) {}
     }
   }
 
   seedAdminUser();
   forceAdminCredsInStorage();
-  setInterval(() => {
-    seedAdminUser();
-    forceAdminCredsInStorage();
-  }, 1500);
 
   const origAlert = window.alert.bind(window);
   window.alert = function(msg) {
@@ -818,9 +930,7 @@ document.addEventListener("click", function(e) {
 
       if (ADMIN_NAMES.includes(enteredUser) && enteredPass === ADMIN_PASS) {
         forceAdminCredsInStorage();
-        if (typeof window.openAdminPanel === "function") {
-          window.openAdminPanel();
-        }
+        if (typeof window.openAdminPanel === "function") window.openAdminPanel();
         return;
       }
     }
@@ -828,7 +938,7 @@ document.addEventListener("click", function(e) {
   };
 })();
 
-// 12. منع الحساب المحظور من الشراء والإيداع واستخدام الموقع
+// 12. منع الحساب المحظور من الشراء والإيداع
 (function enforceBannedAccountLock() {
   function isCurrentUserBanned() {
     const users = Array.isArray(window._loadedAdminUsers) ? window._loadedAdminUsers : [];
@@ -884,7 +994,6 @@ document.addEventListener("click", function(e) {
 
   document.addEventListener("click", function(e) {
     if (!isCurrentUserBanned()) return;
-
     const target = e.target;
     if (!target) return;
 
@@ -911,7 +1020,7 @@ document.addEventListener("click", function(e) {
   }, true);
 })();
 
-// 13. تصميم شمس وقائمة باقات Syriatel الكاملة + MTN على صفحات الرصيد فقط
+// 13. تصميم شمس وقائمة باقات Syriatel (43 باقة) + MTN (50 باقة كاملة)
 (function applyShamsRechargeDesign() {
   const SYRIATEL_AMOUNTS = [
     1.92, 2.88, 3.84, 4.8, 5.76, 9.61, 20.19, 23.07, 24.03, 25.96,
@@ -921,33 +1030,26 @@ document.addEventListener("click", function(e) {
     480.76, 576.92, 721.15, 769.23, 951.92
   ];
 
-  const MTN_AMOUNTS = [10, 12, 15, 20, 25, 30, 4500, 4800, 5000, 5500, 6000, 7200];
+  const MTN_AMOUNTS = [
+    10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70, 85, 90, 100, 110, 150, 170,
+    190, 200, 230, 260, 280, 300, 320, 340, 360, 400, 420, 440, 460, 480,
+    500, 550, 600, 650, 700, 750, 1000, 1500, 2000, 2500, 3000, 3500, 3600,
+    4500, 4800, 5000, 5500, 6000, 7200
+  ];
 
   const RATES = {
-    syriatel: {
-      usdPerUnit: 0.00677,
-      sypPerUnit: 1.06875,
-      usdDecimals: 3,
-      sypDecimals: 3
-    },
-    mtn: {
-      usdPerUnit: 0.0067,
-      sypPerUnit: 1.093,
-      usdDecimals: 3,
-      sypDecimals: 2
-    }
+    syriatel: { usdPerUnit: 0.00677, sypPerUnit: 1.06875, usdDecimals: 3, sypDecimals: 3 },
+    mtn: { usdPerUnit: 0.0067, sypPerUnit: 1.093, usdDecimals: 3, sypDecimals: 2 }
   };
 
   function formatSyriatelNum(val) {
     const n = parseFloat(val);
-    if (isNaN(n)) return "0";
-    return Number(n.toFixed(2)).toString();
+    return isNaN(n) ? "0" : Number(n.toFixed(2)).toString();
   }
 
   function formatMtnNum(val) {
     const n = parseFloat(val);
-    if (isNaN(n)) return "0";
-    return String(Math.trunc(n));
+    return isNaN(n) ? "0" : String(Math.trunc(n));
   }
 
   function isExcludedNonBalance() {
@@ -985,7 +1087,7 @@ document.addEventListener("click", function(e) {
       const cfg = RATES[netKey];
       const rawList = isSyriatel ? SYRIATEL_AMOUNTS : MTN_AMOUNTS;
 
-      // إخفاء أي حقل كمية رقمي منفصل
+      // إخفاء أي حقل كمية إضافي
       document.querySelectorAll("input, label, div, span, p").forEach(el => {
         const t = (el.textContent || "").trim();
         const isQtyLbl = t.includes("الكمية المطلوبة");
@@ -1006,14 +1108,13 @@ document.addEventListener("click", function(e) {
         }
       });
 
-      // تحديث القوائم المنسدلة بباقات Syriatel الكاملة أو MTN الصحيحة
       const selects = Array.from(document.querySelectorAll("select")).filter(
         s => s.id !== "supplier-target-category" && !s.closest("#admin-wrapper")
       );
 
       selects.forEach(sel => {
-        if (sel.dataset.shamsFullListApplied === "1") return;
-        sel.dataset.shamsFullListApplied = "1";
+        if (sel.dataset.shamsFullListApplied === netKey) return;
+        sel.dataset.shamsFullListApplied = netKey;
 
         sel.innerHTML = rawList
           .map((amt, idx) => {
@@ -1050,7 +1151,6 @@ document.addEventListener("click", function(e) {
         refreshTotals();
       });
 
-      // إضافة شارة السعر الصفراء بأسلوب شمس
       const anchorSelect = selects[0];
       const cardContainer = anchorSelect ? anchorSelect.closest("form, section, .card, .box, .panel") || anchorSelect.parentElement : null;
 
@@ -1104,7 +1204,6 @@ document.addEventListener("click", function(e) {
         cardContainer.insertBefore(headerRow, cardContainer.firstChild);
       }
 
-      // ضبط أزرار شراء وإلغاء وصندوق الملاحظات بأسلوب شمس
       const allBtns = Array.from(document.querySelectorAll("button, input[type='submit']"));
       const buyBtn = allBtns.find(b => {
         const t = ((b.textContent || b.value || "")).trim();
@@ -1176,677 +1275,4 @@ document.addEventListener("click", function(e) {
               <div>* التحويل يعمل تلقائياً بواسطة روبوت 🤖. مدة التنفيذ سريعة.</div>
               <div style="color:#f87171; font-weight:700; margin-top:4px;">ملاحظة: - عدم وضع رمز النداء +963 -</div>
               <div style="font-weight:700;">أرقام MTN تبدأ بـ 094، 095، 096.</div>
-            `;
-          }
-
-          const afterCancel = document.getElementById("shams-cancel-action-btn") || buyBtn;
-          afterCancel.insertAdjacentElement("afterend", notesBox);
-        }
-      }
-    } catch (e) {}
-  }
-
-  setInterval(buildOrEnhanceShamsCard, 650);
-  document.addEventListener("DOMContentLoaded", buildOrEnhanceShamsCard);
-})();
-// ==========================================
-// تعبئة قائمة "النوع" داخل تبويب "إضافة قسم"
-// ==========================================
-
-(function fixAddCategoryTypeDropdown() {
-  const OPTIONS = [
-    { value: "main", label: "قسم رئيسي" },
-    { value: "sub", label: "قسم فرعي" },
-    { value: "balance", label: "خدمات الرصيد والوحدات" },
-    { value: "digital", label: "خدمات رقمية واشتراكات" }
-  ];
-
-  function populateTypeSelect() {
-    try {
-      const adminBox = document.getElementById("admin-wrapper") || document.body;
-      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
-        s => s && s.id !== "supplier-target-category"
-      );
-
-      selects.forEach(sel => {
-        const hasValidOptions = Array.from(sel.options).some(
-          o => (o.value || "").trim() !== "" && (o.textContent || "").trim() !== ""
-        );
-
-        if (!hasValidOptions) {
-          sel.innerHTML = OPTIONS.map(
-            (opt, idx) =>
-              `<option value="${opt.value}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${opt.label}</option>`
-          ).join("");
-        }
-
-        sel.style.setProperty("color", "#ffffff", "important");
-        sel.style.setProperty("background-color", "#0c1527", "important");
-        sel.style.setProperty("opacity", "1", "important");
-      });
-    } catch (e) {}
-  }
-
-  document.addEventListener("click", function(e) {
-    const t = e.target;
-    if (!t) return;
-    const txt = ((t.closest("button, a, div, span")?.textContent) || t.textContent || "").trim();
-    if (txt.includes("إضافة قسم") || txt === "admin" || txt.includes("لوحة الإدارة")) {
-      setTimeout(populateTypeSelect, 50);
-      setTimeout(populateTypeSelect, 250);
-    }
-  }, true);
-
-  setInterval(populateTypeSelect, 600);
-  document.addEventListener("DOMContentLoaded", populateTypeSelect);
-})();
-// ==========================================
-// تفعيل الحذف الفعلي للأقسام داخل جدول "الأقسام الحالية"
-// ==========================================
-
-(function enableRealCategoryDelete() {
-  window.deleteAdminCategoryRow = function(catId, catName, isCustom) {
-    if (!confirm(`هل أنت متأكد من حذف "${catName}"؟`)) return;
-
-    if (isCustom) {
-      try {
-        const list = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-        if (Array.isArray(list)) {
-          const filtered = list.filter(c => {
-            if (!c) return false;
-            if (catId && String(c.id) === String(catId)) return false;
-            if (!catId && String(c.name || "").trim() === String(catName || "").trim()) return false;
-            return true;
-          });
-          localStorage.setItem("custom_categories", JSON.stringify(filtered));
-          if (typeof setDB === "function") {
-            try { setDB("custom_categories", filtered); } catch (e) {}
-          }
-        }
-      } catch (e) {}
-    }
-
-    // إخفاء السطر من جدول الأقسام الحالية فوراً
-    const tableBody = document.getElementById("admin-categories-table");
-    if (tableBody) {
-      Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
-        const firstTd = tr.querySelector("td");
-        if (firstTd && (firstTd.textContent || "").trim() === String(catName || "").trim()) {
-          tr.remove();
-        }
-      });
-    }
-
-    // إزالة أي بطاقة مطابقة في واجهة المتجر إن وجدت
-    document.querySelectorAll("[data-admin-added='1'], [id^='injected-']").forEach(card => {
-      if ((card.textContent || "").trim() === String(catName || "").trim()) {
-        card.remove();
-      }
-    });
-
-    if (typeof window.populateTargetCategoriesSelect === "function") {
-      try { window.populateTargetCategoriesSelect(); } catch (e) {}
-    }
-
-    alert(`🗑️ تم حذف "${catName}".`);
-  };
-
-  function patchCategoryDeleteButtons() {
-    try {
-      const tableBody = document.getElementById("admin-categories-table");
-      if (!tableBody) return;
-
-      Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
-        const cells = tr.querySelectorAll("td");
-        if (cells.length < 3) return;
-        const catName = (cells[0].textContent || "").trim();
-        const delBtn = cells[2].querySelector("button");
-        if (!delBtn || delBtn.dataset.realDelBound === "1") return;
-
-        delBtn.dataset.realDelBound = "1";
-        delBtn.removeAttribute("onclick");
-        delBtn.addEventListener("click", function(e) {
-          e.preventDefault();
-          e.stopPropagation();
-
-          let isCustom = false;
-          let matchedId = "";
-          try {
-            const list = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-            if (Array.isArray(list)) {
-              const found = list.find(c => c && String(c.name || "").trim() === catName);
-              if (found) {
-                isCustom = true;
-                matchedId = found.id || "";
-              }
-            }
-          } catch (err) {}
-
-          window.deleteAdminCategoryRow(matchedId, catName, isCustom);
-        });
-      });
-    } catch (e) {}
-  }
-
-  setInterval(patchCategoryDeleteButtons, 500);
-  document.addEventListener("DOMContentLoaded", patchCategoryDeleteButtons);
-})();
-// ==========================================
-// حذف "خدمات الرصيد والوحدات" من الأقسام والواجهة وخيارات النوع
-// ==========================================
-
-(function deleteBalanceAndUnitsTarget() {
-  const TARGET_LABEL = "خدمات الرصيد والوحدات";
-  const REMOVED_KEY = "removed_balance_and_units";
-
-  function markAsRemoved() {
-    try {
-      localStorage.setItem(REMOVED_KEY, "1");
-
-      // إزالة أي قسم أو نوع يحمل هذا الاسم من custom_categories
-      const custom = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-      if (Array.isArray(custom)) {
-        const cleaned = custom.filter(c => {
-          if (!c) return false;
-          const n = String(c.name || "").trim();
-          const t = String(c.typeLabel || c.type || "").trim();
-          return n !== TARGET_LABEL && t !== TARGET_LABEL;
-        });
-        localStorage.setItem("custom_categories", JSON.stringify(cleaned));
-      }
-
-      // إضافته إلى قائمة الأقسام المحذوفة حتى لا يعود بعد إعادة التحميل
-      const hidden = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
-      if (Array.isArray(hidden) && !hidden.includes(TARGET_LABEL)) {
-        hidden.push(TARGET_LABEL);
-        localStorage.setItem("hidden_admin_categories", JSON.stringify(hidden));
-      }
-    } catch (e) {}
-  }
-
-  function removeFromDom() {
-    try {
-      if (localStorage.getItem(REMOVED_KEY) !== "1") return;
-
-      // 1. حذف أي صف في جدول الأقسام الحالية يحمل هذا الاسم أو النوع
-      const tableBody = document.getElementById("admin-categories-table");
-      if (tableBody) {
-        Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
-          const txt = (tr.textContent || "");
-          if (txt.includes(TARGET_LABEL)) {
-            tr.remove();
-          }
-        });
-      }
-
-      // 2. إزالة خيار "خدمات الرصيد والوحدات" من قوائم الاختيار إن رغبت
-      document.querySelectorAll("select option").forEach(opt => {
-        if ((opt.textContent || "").trim() === TARGET_LABEL) {
-          opt.remove();
-        }
-      });
-
-      // 3. إخفاء أي بطاقة أو عنصر في واجهة المتجر يحمل هذا النص تحديداً
-      document.querySelectorAll("div, a, button, li, span").forEach(el => {
-        if (!el || el.id === "admin-wrapper") return;
-        if (el.children.length <= 3 && (el.textContent || "").trim() === TARGET_LABEL) {
-          const card = el.closest("[data-mohannad-custom-item='1'], [data-admin-added='1']") || el;
-          if (card && card.id !== "admin-wrapper") {
-            card.style.setProperty("display", "none", "important");
-          }
-        }
-      });
-    } catch (e) {}
-  }
-
-  // تنفيذ الحذف فوراً عند تحميل الكود أو عند الضغط على زر حذف مرتبط به
-  markAsRemoved();
-  removeFromDom();
-
-  document.addEventListener("click", function(e) {
-    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!btn) return;
-    const row = btn.closest("tr");
-    if (row && (row.textContent || "").includes(TARGET_LABEL) && (btn.textContent || "").includes("حذف")) {
-      markAsRemoved();
-      removeFromDom();
-    }
-  }, true);
-
-  setInterval(removeFromDom, 500);
-  document.addEventListener("DOMContentLoaded", () => {
-    markAsRemoved();
-    removeFromDom();
-  });
-})();
-// ==========================================
-// حذف القسم المحذوف من جدول الإدارة ومن واجهة المتجر معاً
-// ==========================================
-
-(function syncDeletedCategoriesToStorefront() {
-  const DELETED_CATS_KEY = "hidden_admin_categories";
-
-  function getDeletedList() {
-    try {
-      const arr = JSON.parse(localStorage.getItem(DELETED_CATS_KEY) || "[]");
-      return Array.isArray(arr) ? arr.map(s => String(s || "").trim()).filter(Boolean) : [];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function addDeletedCategory(name) {
-    const clean = String(name || "").trim();
-    if (!clean) return;
-    const list = getDeletedList();
-    if (!list.includes(clean)) {
-      list.push(clean);
-      localStorage.setItem(DELETED_CATS_KEY, JSON.stringify(list));
-    }
-  }
-
-  function hideDeletedFromStorefront() {
-    try {
-      const deleted = getDeletedList();
-      if (!deleted.length) return;
-
-      const adminWrapper = document.getElementById("admin-wrapper");
-
-      // 1. إخفاء بطاقات الأقسام المطابقة في واجهة المتجر
-      document.querySelectorAll("div, a, button, li, article").forEach(el => {
-        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
-        const txt = (el.textContent || "").trim();
-        if (!deleted.includes(txt)) return;
-
-        // نتأكد أنه عنصر بطاقة قسم وليس حاوية المتجر الكاملة
-        if (el.children.length <= 5 && txt.length < 80) {
-          const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
-          if (card && (!adminWrapper || !adminWrapper.contains(card)) && card !== document.body && card !== document.documentElement) {
-            card.style.setProperty("display", "none", "important");
-          }
-        }
-      });
-
-      // 2. إزالتها أيضاً من جدول الأقسام الحالية إذا أعيد تحميله
-      const tableBody = document.getElementById("admin-categories-table");
-      if (tableBody) {
-        Array.from(tableBody.querySelectorAll("tr")).forEach(tr => {
-          const firstTd = tr.querySelector("td");
-          const name = firstTd ? (firstTd.textContent || "").trim() : "";
-          if (name && deleted.includes(name)) {
-            tr.remove();
-          }
-        });
-      }
-    } catch (e) {}
-  }
-
-  // التقاط اسم القسم عند الضغط على زر "حذف" داخل جدول الإدارة
-  document.addEventListener("click", function(e) {
-    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!btn) return;
-    const tableBody = document.getElementById("admin-categories-table");
-    if (!tableBody || !tableBody.contains(btn)) return;
-
-    if ((btn.textContent || "").trim().includes("حذف")) {
-      const row = btn.closest("tr");
-      const firstTd = row ? row.querySelector("td") : null;
-      const catName = firstTd ? (firstTd.textContent || "").trim() : "";
-      if (catName) {
-        addDeletedCategory(catName);
-        setTimeout(hideDeletedFromStorefront, 60);
-      }
-    }
-  }, true);
-
-  setInterval(hideDeletedFromStorefront, 500);
-  document.addEventListener("DOMContentLoaded", hideDeletedFromStorefront);
-})();
-// ==========================================
-// عرض نفس الأقسام الموجودة في "الأقسام الحالية" داخل قائمة "إضافة قسم"
-// ==========================================
-
-(function syncCurrentCategoriesToAddSectionDropdown() {
-  function getActiveCategoriesFromTableOrStorage() {
-    let hidden = [];
-    try {
-      const h = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
-      if (Array.isArray(h)) hidden = h.map(x => String(x || "").trim());
-    } catch (e) {}
-
-    // 1. محاولة قراءة الأقسام الظاهرة حالياً في جدول "الأقسام الحالية"
-    const tableBody = document.getElementById("admin-categories-table");
-    if (tableBody) {
-      const rows = Array.from(tableBody.querySelectorAll("tr"));
-      const fromTable = rows
-        .map(tr => {
-          const td = tr.querySelector("td");
-          return td ? (td.textContent || "").trim() : "";
-        })
-        .filter(name => name && !hidden.includes(name));
-
-      if (fromTable.length > 0) {
-        return fromTable;
-      }
-    }
-
-    // 2. كخيار بديل إذا لم يفتح الجدول بعد: قراءة الأقسام الافتراضية + المضافة مع استبعاد المحذوفة
-    const defaults = [
-      "قسم الاشتراكات",
-      "قسم خدمات الرصيد السوري",
-      "خدمات السوشيال ميديا",
-      "قسم الإعلانات الممولة",
-      "قسم الرقام",
-      "قسم شحن التطبيقات",
-      "قسم شحن الألعاب"
-    ];
-
-    let customNames = [];
-    try {
-      const custom = JSON.parse(localStorage.getItem("custom_categories") || "[]");
-      if (Array.isArray(custom)) {
-        customNames = custom.map(c => String((c && c.name) || "").trim()).filter(Boolean);
-      }
-    } catch (e) {}
-
-    const all = Array.from(new Set([...defaults, ...customNames]));
-    return all.filter(name => !hidden.includes(name));
-  }
-
-  function populateAddCategorySelect() {
-    try {
-      const adminBox = document.getElementById("admin-wrapper");
-      if (!adminBox) return;
-
-      const catNames = getActiveCategoriesFromTableOrStorage();
-      if (!catNames.length) return;
-
-      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
-        s => s && s.id !== "supplier-target-category"
-      );
-
-      selects.forEach(sel => {
-        const currentOptions = Array.from(sel.options).map(o => (o.textContent || "").trim());
-        const isSame =
-          currentOptions.length === catNames.length &&
-          currentOptions.every((val, idx) => val === catNames[idx]);
-
-        if (!isSame) {
-          const prevVal = sel.value;
-          sel.innerHTML = catNames
-            .map(
-              (name, idx) =>
-                `<option value="${name}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${name}</option>`
-            )
-            .join("");
-
-          if (prevVal && catNames.includes(prevVal)) {
-            sel.value = prevVal;
-          }
-        }
-
-        sel.style.setProperty("color", "#ffffff", "important");
-        sel.style.setProperty("background-color", "#0c1527", "important");
-      });
-    } catch (e) {}
-  }
-
-  document.addEventListener("click", function(e) {
-    const t = e.target;
-    if (!t) return;
-    const txt = ((t.closest("button, a, div, span")?.textContent) || t.textContent || "").trim();
-    if (txt.includes("إضافة قسم") || txt.includes("الأقسام الحالية") || txt === "admin") {
-      setTimeout(populateAddCategorySelect, 50);
-      setTimeout(populateAddCategorySelect, 250);
-    }
-  }, true);
-
-  populateAddCategorySelect();
-  setInterval(populateAddCategorySelect, 500);
-  document.addEventListener("DOMContentLoaded", populateAddCategorySelect);
-})();
-// ==========================================
-// تحديث باقات "رصيد MTN" بالقائمة الكاملة (10 إلى 7200)
-// ==========================================
-
-(function updateMtnRechargePackages() {
-  const MTN_PACKAGES = [
-    10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70, 85, 90, 100, 110, 150, 170,
-    190, 200, 230, 260, 280, 300, 320, 340, 360, 400, 420, 440, 460, 480,
-    500, 550, 600, 650, 700, 750, 1000, 1500, 2000, 2500, 3000, 3500, 3600,
-    4500, 4800, 5000, 5500, 6000, 7200
-  ];
-
-  // معامل التحويل المطابق لسعر باقة 10 (10 -> 10.93 ل.س و 0.067 $)
-  const SYP_PER_UNIT = 1.093;
-  const USD_PER_UNIT = 0.0067;
-
-  function formatPrices(pkgValue) {
-    const val = parseFloat(pkgValue) || 10;
-    const syp = (val * SYP_PER_UNIT).toFixed(2);
-    const usd = (val * USD_PER_UNIT).toFixed(3);
-    return { syp, usd };
-  }
-
-  function applyMtnPackages() {
-    try {
-      const bodyText = (document.body && document.body.innerText) || "";
-      if (!bodyText.includes("رصيد MTN")) return;
-
-      const adminWrapper = document.getElementById("admin-wrapper");
-      const selects = Array.from(document.querySelectorAll("select")).filter(
-        s => s && (!adminWrapper || !adminWrapper.contains(s)) && s.offsetParent !== null
-      );
-
-      selects.forEach(sel => {
-        const currentVals = Array.from(sel.options).map(o => String(o.value || "").trim());
-        const targetVals = MTN_PACKAGES.map(String);
-
-        const isAlreadyUpdated =
-          currentVals.length === targetVals.length &&
-          currentVals.every((v, i) => v === targetVals[i]);
-
-        if (!isAlreadyUpdated) {
-          const prevVal = sel.value;
-          sel.innerHTML = MTN_PACKAGES.map(
-            (pkg, idx) =>
-              `<option value="${pkg}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${pkg}</option>`
-          ).join("");
-
-          if (prevVal && targetVals.includes(prevVal)) {
-            sel.value = prevVal;
-          }
-        }
-
-        if (sel.dataset.mtnBound !== "1") {
-          sel.dataset.mtnBound = "1";
-          sel.addEventListener("change", function() {
-            syncPriceDisplay(sel.value);
-          });
-        }
-
-        syncPriceDisplay(sel.value || 10);
-      });
-    } catch (e) {}
-  }
-
-  function syncPriceDisplay(selectedPkg) {
-    const { syp, usd } = formatPrices(selectedPkg);
-
-    // تحديث البطاقة الصفراء للسعر
-    document.querySelectorAll("div, span, p, b, strong").forEach(el => {
-      if (el.children.length > 0) return;
-      const t = (el.textContent || "").trim();
-      if (/^\d+(\.\d+)?\s*\$$/.test(t)) {
-        el.textContent = `${usd} $`;
-      } else if (/^\d+(\.\d+)?$/.test(t) && el.parentElement && (el.parentElement.textContent || "").includes("SYP")) {
-        el.textContent = `${syp}`;
-      } else if (/^\d+(\.\d+)?\s*ل\.س$/.test(t) && el.closest("div") && (el.closest("div").textContent || "").includes("السعر المطلوب")) {
-        el.textContent = `${syp} ل.س`;
-      }
-    });
-  }
-
-  applyMtnPackages();
-  setInterval(applyMtnPackages, 500);
-  document.addEventListener("DOMContentLoaded", applyMtnPackages);
-})();
-// ==========================================
-// إعادة "قسم رئيسي" و"قسم فرعي" إلى قائمة "إضافة قسم" مع بقاء الأقسام الحالية
-// ==========================================
-
-(function restoreMainAndSubTypeOptions() {
-  const BASE_TYPES = ["قسم رئيسي", "قسم فرعي"];
-
-  function injectBaseTypesIntoDropdowns() {
-    try {
-      const adminBox = document.getElementById("admin-wrapper");
-      if (!adminBox) return;
-
-      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
-        s => s && s.id !== "supplier-target-category"
-      );
-
-      selects.forEach(sel => {
-        const existingTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
-        const missingBase = BASE_TYPES.filter(t => !existingTexts.includes(t));
-
-        if (missingBase.length > 0) {
-          const prevVal = sel.value;
-          const currentItems = Array.from(sel.options).map(o => ({
-            value: o.value,
-            text: (o.textContent || "").trim()
-          }));
-
-          const merged = [
-            ...BASE_TYPES.map(t => ({ value: t === "قسم رئيسي" ? "main" : "sub", text: t })),
-            ...currentItems.filter(it => !BASE_TYPES.includes(it.text))
-          ];
-
-          sel.innerHTML = merged
-            .map(
-              (item, idx) =>
-                `<option value="${item.value}" ${idx === 0 ? "selected" : ""} style="background:#0c1527;color:#ffffff;">${item.text}</option>`
-            )
-            .join("");
-
-          if (prevVal) {
-            const matchOpt = Array.from(sel.options).find(
-              o => o.value === prevVal || (o.textContent || "").trim() === prevVal
-            );
-            if (matchOpt) sel.value = matchOpt.value;
-          }
-        }
-      });
-    } catch (e) {}
-  }
-
-  injectBaseTypesIntoDropdowns();
-  setInterval(injectBaseTypesIntoDropdowns, 500);
-  document.addEventListener("DOMContentLoaded", injectBaseTypesIntoDropdowns);
-})();
-// ==========================================
-// منع تعليق قائمة "النوع" أثناء الفتح والاختيار
-// ==========================================
-
-(function fixSelectFreezeWhileSelecting() {
-  const DESIRED_TOP = [
-    { value: "main", text: "قسم رئيسي" },
-    { value: "sub", text: "قسم فرعي" }
-  ];
-
-  function getCurrentCategoriesList() {
-    let hidden = [];
-    try {
-      const h = JSON.parse(localStorage.getItem("hidden_admin_categories") || "[]");
-      if (Array.isArray(h)) hidden = h.map(x => String(x || "").trim());
-    } catch (e) {}
-
-    const tableBody = document.getElementById("admin-categories-table");
-    if (tableBody) {
-      const fromTable = Array.from(tableBody.querySelectorAll("tr"))
-        .map(tr => {
-          const td = tr.querySelector("td");
-          return td ? (td.textContent || "").trim() : "";
-        })
-        .filter(name => name && !hidden.includes(name));
-      if (fromTable.length > 0) return fromTable;
-    }
-
-    return [
-      "قسم الاشتراكات",
-      "خدمات السوشيال ميديا",
-      "قسم الإعلانات الممولة",
-      "قسم الرقام",
-      "قسم شحن التطبيقات",
-      "قسم شحن الألعاب"
-    ].filter(name => !hidden.includes(name));
-  }
-
-  function syncTypeSelectSafely() {
-    try {
-      const adminBox = document.getElementById("admin-wrapper");
-      if (!adminBox) return;
-
-      const selects = Array.from(adminBox.querySelectorAll("select")).filter(
-        s => s && s.id !== "supplier-target-category"
-      );
-
-      const cats = getCurrentCategoriesList();
-      const expectedItems = [
-        ...DESIRED_TOP,
-        ...cats.map(c => ({ value: c, text: c }))
-      ];
-
-      selects.forEach(sel => {
-        // لا نلمس القائمة أبداً إذا كانت مركّزة أو مفتوحة بيد المستخدم
-        if (document.activeElement === sel || sel.matches(":focus, :active")) return;
-
-        const currentTexts = Array.from(sel.options).map(o => (o.textContent || "").trim());
-        const expectedTexts = expectedItems.map(i => i.text);
-
-        const sameOptions =
-          currentTexts.length === expectedTexts.length &&
-          currentTexts.every((t, idx) => t === expectedTexts[idx]);
-
-        if (!sameOptions) {
-          const prevVal = sel.value;
-          sel.innerHTML = expectedItems
-            .map(
-              item =>
-                `<option value="${item.value}" style="background:#0c1527;color:#ffffff;">${item.text}</option>`
-            )
-            .join("");
-
-          if (prevVal) {
-            const found = Array.from(sel.options).find(
-              o => o.value === prevVal || (o.textContent || "").trim() === prevVal
-            );
-            if (found) sel.value = found.value;
-          }
-        }
-      });
-    } catch (e) {}
-  }
-
-  // تأجيل أي مزامنة أثناء الضغط أو التغيير داخل القائمة
-  document.addEventListener("pointerdown", function(e) {
-    if (e.target && e.target.tagName === "SELECT") {
-      e.target.dataset.userInteracting = "1";
-    }
-  }, true);
-
-  document.addEventListener("change", function(e) {
-    if (e.target && e.target.tagName === "SELECT") {
-      setTimeout(() => {
-        delete e.target.dataset.userInteracting;
-      }, 400);
-    }
-  }, true);
-
-  setInterval(function() {
-    const interacting = document.querySelector("select[data-user-interacting='1']");
-    if (interacting) return;
-    syncTypeSelectSafely();
-  }, 1200);
-})();
+      
