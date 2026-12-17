@@ -1278,3 +1278,73 @@ document.addEventListener("click", function(e) {
   setTimeout(ensureHeaderAndGrid, 300);
   setTimeout(ensureHeaderAndGrid, 1200);
 })();
+// ==========================================
+// حذف/إخفاء الأقسام القديمة نهائياً من الواجهة الرئيسية
+// ==========================================
+
+(function removeOldCategoriesFromStorefront() {
+  const OLD_CATEGORIES_TO_REMOVE = [
+    "قسم الاشتراكات",
+    "قسم خدمات الرصيد السوري",
+    "قسم الرصيد السوري",
+    "خدمات السوشيال ميديا",
+    "قسم الإعلانات الممولة",
+    "قسم الرقام",
+    "قسم شحن التطبيقات",
+    "قسم شحن الألعاب",
+    "قسم شحن جميع الألعاب",
+    "قسم شحن عملات لمنصات البثوث"
+  ];
+
+  function norm(s) {
+    return String(s || "")
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function hideOldCards() {
+    try {
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const custom = typeof getCustomCategories === "function" ? getCustomCategories() : [];
+      const newlyAddedNorms = custom
+        .filter(c => c && (typeof isSubOrChildRecord !== "function" || !isSubOrChildRecord(c)))
+        .map(c => norm(c.name))
+        .filter(Boolean);
+
+      const oldNorms = OLD_CATEGORIES_TO_REMOVE.map(norm).filter(Boolean);
+
+      document.querySelectorAll("div, a, button, li, article").forEach(el => {
+        if (!el || (adminWrapper && adminWrapper.contains(el))) return;
+        if (el === document.body || el === document.documentElement) return;
+        if (el.id === "mohannad-custom-cat-view") return;
+
+        // نتجنب لمس الشريط العلوي أو شريط التنقل السفلي
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (rect && (rect.top < 110 || rect.bottom > window.innerHeight - 85)) return;
+
+        const txt = String(el.textContent || "").trim();
+        const tNorm = norm(txt);
+        if (!tNorm || txt.length > 75 || el.children.length > 5) return;
+
+        const isOld = oldNorms.includes(tNorm) && !newlyAddedNorms.includes(tNorm);
+        if (isOld) {
+          const card = el.closest("[class*='card'], [class*='cat'], [class*='box'], [class*='item']") || el;
+          if (
+            card &&
+            card !== document.body &&
+            card !== document.documentElement &&
+            (!adminWrapper || !adminWrapper.contains(card))
+          ) {
+            card.style.setProperty("display", "none", "important");
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
+  hideOldCards();
+  document.addEventListener("DOMContentLoaded", hideOldCards);
+  setTimeout(hideOldCards, 300);
+  setInterval(hideOldCards, 1200);
+})();
