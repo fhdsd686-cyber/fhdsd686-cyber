@@ -1580,3 +1580,75 @@ document.addEventListener("click", function(e) {
   setTimeout(killSocialTile, 600);
   setInterval(killSocialTile, 1000);
 })();
+// ==========================================
+// حذف نهائي لبطاقة "خدمات السوشيال ميديا" بدون أي عوائق
+// ==========================================
+
+(function eliminateSocialMediaCompletely() {
+  const TARGET_LABEL = "خدمات السوشيال ميديا";
+
+  function cleanStr(v) {
+    return String(v || "").replace(/\s+/g, " ").trim();
+  }
+
+  function addToHiddenList() {
+    try {
+      const key = typeof HIDDEN_CATS_KEY !== "undefined" ? HIDDEN_CATS_KEY : "hidden_admin_categories";
+      let arr = [];
+      try {
+        arr = JSON.parse(localStorage.getItem(key) || "[]");
+        if (!Array.isArray(arr)) arr = [];
+      } catch (e) {
+        arr = [];
+      }
+      if (!arr.includes(TARGET_LABEL)) {
+        arr.push(TARGET_LABEL);
+        localStorage.setItem(key, JSON.stringify(arr));
+      }
+    } catch (e) {}
+  }
+
+  function hideSocialElements() {
+    try {
+      addToHiddenList();
+      const adminWrapper = document.getElementById("admin-wrapper");
+      const nodes = Array.from(document.querySelectorAll("*"));
+
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el || el === document.body || el === document.documentElement || el === document.head) continue;
+        if (adminWrapper && adminWrapper.contains(el)) continue;
+        if (el.id === "mohannad-custom-cat-view") continue;
+
+        const txt = cleanStr(el.textContent);
+        if (txt !== TARGET_LABEL) continue;
+
+        // نختار العنصر الأصغر الذي يحمل النص (أو بطاقته المباشرة) ونخفيه بقوة
+        let target = el;
+        const parent = el.parentElement;
+        if (
+          parent &&
+          parent !== document.body &&
+          (!adminWrapper || !adminWrapper.contains(parent)) &&
+          cleanStr(parent.textContent) === TARGET_LABEL
+        ) {
+          target = parent;
+        }
+
+        target.style.setProperty("display", "none", "important");
+        target.style.setProperty("visibility", "hidden", "important");
+        target.style.setProperty("opacity", "0", "important");
+        target.style.setProperty("pointer-events", "none", "important");
+      }
+    } catch (e) {}
+  }
+
+  hideSocialElements();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hideSocialElements);
+  }
+  setTimeout(hideSocialElements, 100);
+  setTimeout(hideSocialElements, 500);
+  setTimeout(hideSocialElements, 1500);
+  setInterval(hideSocialElements, 1000);
+})();
