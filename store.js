@@ -982,3 +982,118 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 1000);
 });
+// ==========================================
+// فلترة "خدمات السوشيال ميديا" والأقسام المحظورة داخل renderCategories
+// ==========================================
+
+(function patchStorefrontCategoriesRendering() {
+  const REMOVED_STORE_CATS = [
+    "خدمات السوشيال ميديا",
+    "خدمات شركات الاتصالات السورية",
+    "قسم الاشتراكات",
+    "قسم خدمات الرصيد السوري",
+    "قسم الرصيد السوري",
+    "قسم الإعلانات الممولة",
+    "قسم الرقام",
+    "قسم شحن التطبيقات",
+    "قسم شحن الألعاب",
+    "قسم شحن جميع الألعاب",
+    "قسم شحن عملات لمنصات البثوث",
+    "رصيد MTN",
+    "رصيد Syriatel",
+    "رصيد ام تي ان MTN"
+  ];
+
+  function normCat(s) {
+    return String(s || "")
+      .replace(/[^\p{L}\p{N}\s]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  }
+
+  function getBlockedSet() {
+    const set = new Set(REMOVED_STORE_CATS.map(normCat));
+    try {
+      const hiddenRaw = localStorage.getItem("hidden_admin_categories") || "[]";
+      const hiddenArr = JSON.parse(hiddenRaw);
+      if (Array.isArray(hiddenArr)) {
+        hiddenArr.forEach(h => {
+          const n = normCat(h);
+          if (n) set.add(n);
+        });
+      }
+    } catch (e) {}
+    return set;
+  }
+
+  const originalRenderCategories = typeof window.renderCategories === "function"
+    ? window.renderCategories
+    : (typeof renderCategories === "function" ? renderCategories : null);
+
+  window.renderCategories = function(filterText = "") {
+    const container = document.getElementById("categories-container");
+    if (!container) return;
+
+    const blocked = getBlockedSet();
+    const fallback = typeof initialCategories !== "undefined" && Array.isArray(initialCategories) ? initialCategories : [];
+    let cats = (typeof getDB === "function") ? getDB("categories", fallback) : fallback;
+    if (!Array.isArray(cats) || cats.length === 0) cats = fallback;
+
+    let customCats = [];
+    try {
+      const parsedCustom = JSON.parse(localStorage.getItem("custom_categories") || "[]");
+      if (Array.isArray(parsedCustom)) {
+        customCats = parsedCustom.map(c => ({
+          id: c.id || ("custom_" + normCat(c.name)),
+          name: c.name,
+          image: c.image || "",
+          parentId: null
+        }));
+      }
+    } catch (e) {}
+
+    const merged = [];
+    const seen = new Set();
+
+    [...cats, ...customCats].forEach(c => {
+      if (!c || !c.name || c.parentId) return;
+      const n = normCat(c.name);
+      if (!n || blocked.has(n) || seen.has(n)) return;
+      seen.add(n);
+      merged.push(c);
+    });
+
+    const q = normCat(filterText);
+    const filtered = q ? merged.filter(c => normCat(c.name).includes(q)) : merged;
+
+    container.innerHTML = "";
+    const defImg = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=300&q=80";
+
+    filtered.forEach(cat => {
+      const item = document.createElement("div");
+      item.className = "cat-app-item";
+      item.onclick = () => {
+        if (typeof openCategory === "function") {
+          openCategory(cat.id, cat.name, cat.image, null);
+        }
+      };
+      const imgSrc = (cat.image && String(cat.image).trim().length > 10) ? cat.image : defImg;
+      item.innerHTML = `<div class="cat-app-avatar"><img src="${imgSrc}" alt="${cat.name}" onerror="this.src='${defImg}'"></div><span class="cat-app-label">${cat.name}</span>`;
+      container.appendChild(item);
+    });
+
+    if (typeof originalRenderCategories === "function" && filtered.length === 0 && !q && merged.length === 0) {
+      // نبقي الحاوية نظيفة بدون إعادة حقن الأقسام المحذوفة
+      container.innerHTML = "";
+    }
+  };
+
+  if (document.readyState !== "loading") {
+    window.renderCategories(document.getElementById("category-search")?.value.trim() || "");
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      window.renderCategories(document.getElementById("category-search")?.value.trim() || "");
+    });
+  }
+})();
